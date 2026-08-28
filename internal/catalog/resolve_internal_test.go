@@ -392,6 +392,42 @@ func mustRegister(t *testing.T, c *Catalog, slug string, m adapter.Model) {
 	}
 }
 
+// peerFake is resolveFake plus the settlement-mode/chain fields a federated peer's descriptor
+// carries (internal/peer/ad.go's ToDescriptorSubmission threads ad.SettlementMode/ad.ChainID
+// onto exactly these ProviderDescriptor fields) — used to build federation routing-safety
+// (freerouter-d9d) test fixtures that go through the REAL Register -> buildEndpoint -> Resolve
+// path, not a hand-built Endpoint.
+type peerFake struct {
+	slug    string
+	mode    string
+	chainID string
+	models  []adapter.Model
+}
+
+func (p peerFake) Descriptor() adapter.ProviderDescriptor {
+	return adapter.ProviderDescriptor{Slug: p.slug, SettlementMode: p.mode, SettlementChainID: p.chainID}
+}
+func (p peerFake) Models(context.Context) ([]adapter.Model, error) { return p.models, nil }
+func (p peerFake) Chat(context.Context, adapter.ChatRequest) (adapter.ChatResponse, error) {
+	return adapter.ChatResponse{}, nil
+}
+func (p peerFake) ChatStream(context.Context, adapter.ChatRequest, func(adapter.ChatChunk) error) error {
+	return nil
+}
+
+// mustRegisterPeer registers a federated-peer vendor (slug MUST start with peerVendorPrefix,
+// mirroring internal/peer.VendorSlug) carrying the given settlement mode+chain, through the
+// real Register path.
+func mustRegisterPeer(t *testing.T, c *Catalog, slug, mode, chainID string, m adapter.Model) {
+	t.Helper()
+	if !isPeerVendor(slug) {
+		t.Fatalf("mustRegisterPeer: slug %q does not start with %q", slug, peerVendorPrefix)
+	}
+	if err := c.Register(context.Background(), peerFake{slug: slug, mode: mode, chainID: chainID, models: []adapter.Model{m}}); err != nil {
+		t.Fatalf("Register peer %s: %v", slug, err)
+	}
+}
+
 func seed(v int64) *int64 { return &v }
 
 func TestResolveEmptyIsError(t *testing.T) {
@@ -528,5 +564,128 @@ func TestResolveDeterministicUnderSeed(t *testing.T) {
 		if !reflect.DeepEqual(vendors(got.Candidates), vendors(first.Candidates)) {
 			t.Fatalf("same seed produced different order: %v vs %v", vendors(got.Candidates), vendors(first.Candidates))
 		}
+	}
+}
+
+// ── freerouter-d9d ROUTING SAFETY: federation predicates, through the REAL Resolve path ────
+//
+// Every scenario below is hand-specified BEFORE looking at what the resolver does: the local/
+// peer endpoints and their prices are picked so the outcome is unambiguous by inspection, and
+// each reject case is paired with a mutation (higher peer price, cross-mode chain, local
+// coverage present) that we independently know would flip a naive price-only resolver's
+// choice — so a passing test is not vacuously true. self_veracity in the final report records
+// the guard-disabled run that confirms each reject test actually depends on its guard.
+
+const (
+	fedLocalMode  = "usdc-eip3009"
+	fedLocalChain = "base-sepolia:84532"
+)
+
+// TestGapFillOnly_RejectsPeerWhenLocalHeld: the operator holds "shared/model" LOCALLY (vendor
+// "acme", $10/MTok completion) AND a peer advertises the same model far cheaper (vendor
+// "peer:cheap", $1/MTok). By hand: a plain price-sort resolver would put the peer FIRST (it is
+// 10x cheaper) — GAP-FILL ONLY must override that and keep the peer out entirely, because the
+// model is not a gap.
+func TestGapFillOnly_RejectsPeerWhenLocalHeld(t *testing.T) {
+	c := New()
+	c.SetLocalSettlement(fedLocalMode, fedLocalChain)
+	mustRegister(t, c, "acme", adapter.Model{ID: "shared/model", Pricing: adapter.Pricing{Prompt: perMTokStr(1), Completion: perMTokStr(10)}})
+	mustRegisterPeer(t, c, "peer:cheap", fedLocalMode, fedLocalChain, adapter.Model{ID: "shared/model", Pricing: adapter.Pricing{Prompt: perMTokStr(1), Completion: perMTokStr(1)}})
+
+	res, err := c.Resolve(RouteSpec{Models: []string{"shared/model"}, Prefs: ProviderPrefs{Sort: "price"}, Seed: seed(1)})
+	if err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+	if got := vendors(res.Candidates); !reflect.DeepEqual(got, []string{"acme"}) {
+		t.Fatalf("candidates = %v, want [acme] (peer must be excluded: model is held locally, not a gap)", got)
+	}
+}
+
+// TestGapFillOnly_AllowsPeerWhenNoLocal: "gap/model" is held by NO local vendor, only by a
+// mode-matching peer. By hand: there is nothing local to prefer, so the peer must be selected —
+// this is the genuine gap-fill case GAP-FILL ONLY exists to permit, not just restrict.
+func TestGapFillOnly_AllowsPeerWhenNoLocal(t *testing.T) {
+	c := New()
+	c.SetLocalSettlement(fedLocalMode, fedLocalChain)
+	mustRegisterPeer(t, c, "peer:only", fedLocalMode, fedLocalChain, adapter.Model{ID: "gap/model", Pricing: adapter.Pricing{Prompt: perMTokStr(1), Completion: perMTokStr(1)}})
+
+	res, err := c.Resolve(RouteSpec{Models: []string{"gap/model"}, Seed: seed(1)})
+	if err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+	if got := vendors(res.Candidates); !reflect.DeepEqual(got, []string{"peer:only"}) {
+		t.Fatalf("candidates = %v, want [peer:only] (a genuine gap must federate)", got)
+	}
+}
+
+// TestNeverDearer_RejectsPricierPeer: the request lists a gap model (peer-only, $100/MTok) then
+// a fallback model the operator holds locally at $1/MTok. By hand: without NEVER-DEARER, model
+// partition ordering puts the gap model's candidate FIRST regardless of price (candidates =
+// [peer:pricey, acme] — routing.go would try the $100 peer before ever reaching the $1 local
+// fallback). NEVER-DEARER must drop the $100 peer because a $1 direct option is available
+// elsewhere in this very resolution, leaving only the local fallback.
+func TestNeverDearer_RejectsPricierPeer(t *testing.T) {
+	c := New()
+	c.SetLocalSettlement(fedLocalMode, fedLocalChain)
+	mustRegisterPeer(t, c, "peer:pricey", fedLocalMode, fedLocalChain, adapter.Model{ID: "gap/model", Pricing: adapter.Pricing{Prompt: perMTokStr(1), Completion: perMTokStr(100)}})
+	mustRegister(t, c, "acme", adapter.Model{ID: "local/model", Pricing: adapter.Pricing{Prompt: perMTokStr(1), Completion: perMTokStr(1)}})
+
+	res, err := c.Resolve(RouteSpec{Models: []string{"gap/model", "local/model"}, Seed: seed(1)})
+	if err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+	if got := vendors(res.Candidates); !reflect.DeepEqual(got, []string{"acme"}) {
+		t.Fatalf("candidates = %v, want [acme] ($100 peer is dearer than the $1 direct fallback and must be dropped)", got)
+	}
+}
+
+// TestNeverDearer_AllowsAcceptablePeerPrice: identical shape, but the gap peer is CHEAPER
+// ($0.5/MTok) than the local fallback ($1/MTok). By hand: nothing forbids this — the peer beats
+// the buyer's next-best option, so it must survive and lead (model partition order puts the
+// primary model's candidates first).
+func TestNeverDearer_AllowsAcceptablePeerPrice(t *testing.T) {
+	c := New()
+	c.SetLocalSettlement(fedLocalMode, fedLocalChain)
+	mustRegisterPeer(t, c, "peer:cheap", fedLocalMode, fedLocalChain, adapter.Model{ID: "gap/model", Pricing: adapter.Pricing{Prompt: perMTokStr(1), Completion: perMTokStr(0.5)}})
+	mustRegister(t, c, "acme", adapter.Model{ID: "local/model", Pricing: adapter.Pricing{Prompt: perMTokStr(1), Completion: perMTokStr(1)}})
+
+	res, err := c.Resolve(RouteSpec{Models: []string{"gap/model", "local/model"}, Seed: seed(1)})
+	if err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+	if got := vendors(res.Candidates); !reflect.DeepEqual(got, []string{"peer:cheap", "acme"}) {
+		t.Fatalf("candidates = %v, want [peer:cheap acme] (peer undercuts the direct fallback, so it must lead)", got)
+	}
+}
+
+// TestCrossModeRefusal_RejectsMismatch: this instance is configured for base-sepolia
+// testnet-settlement; the only source for "gap/model3" is a peer advertising base-MAINNET. By
+// hand: there is no local alternative, so absent the guard the peer would be the only, and
+// therefore selected, candidate. CROSS-MODE REFUSAL must drop it anyway, leaving no route.
+func TestCrossModeRefusal_RejectsMismatch(t *testing.T) {
+	c := New()
+	c.SetLocalSettlement(fedLocalMode, fedLocalChain)
+	mustRegisterPeer(t, c, "peer:wrongchain", fedLocalMode, "base-mainnet:8453", adapter.Model{ID: "gap/model3", Pricing: adapter.Pricing{Prompt: perMTokStr(1), Completion: perMTokStr(1)}})
+
+	_, err := c.Resolve(RouteSpec{Models: []string{"gap/model3"}, Seed: seed(1)})
+	if err != ErrNoEndpoints {
+		t.Fatalf("Resolve err = %v, want ErrNoEndpoints (cross-mode peer must never route)", err)
+	}
+}
+
+// TestCrossModeRefusal_AllowsMatchingMode: same shape, but the peer advertises the EXACT local
+// mode+chain. By hand: nothing distinguishes this peer from any other gap-fill peer, so it must
+// route normally.
+func TestCrossModeRefusal_AllowsMatchingMode(t *testing.T) {
+	c := New()
+	c.SetLocalSettlement(fedLocalMode, fedLocalChain)
+	mustRegisterPeer(t, c, "peer:rightchain", fedLocalMode, fedLocalChain, adapter.Model{ID: "gap/model4", Pricing: adapter.Pricing{Prompt: perMTokStr(1), Completion: perMTokStr(1)}})
+
+	res, err := c.Resolve(RouteSpec{Models: []string{"gap/model4"}, Seed: seed(1)})
+	if err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+	if got := vendors(res.Candidates); !reflect.DeepEqual(got, []string{"peer:rightchain"}) {
+		t.Fatalf("candidates = %v, want [peer:rightchain] (mode+chain match: must route)", got)
 	}
 }

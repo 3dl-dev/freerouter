@@ -143,6 +143,56 @@ func TestValidate_GoodDescriptorsPass(t *testing.T) {
 	}
 }
 
+// TestValidate_OperatorPrivateIPVendorStillValidates is the DONE-CONDITION proving the
+// operator/static-config descriptor path is UNAFFECTED by the peer-discovery SSRF guard
+// (internal/peer/netguard, wired ONLY into internal/peer/worker.go's Admit — never into this
+// package). onboarding.validateBaseURL performs NO IP-range filtering: an operator legitimately
+// runs a local model server (ollama, lmstudio, a self-hosted vendor) on loopback or private
+// address space, and the go-live gate must keep accepting that through the SAME entry point
+// (onboarding.Validate) every operator-submitted descriptor goes through — not a flag, the real
+// validator function.
+func TestValidate_OperatorPrivateIPVendorStillValidates(t *testing.T) {
+	for _, baseURL := range []string{
+		"http://127.0.0.1:11434",      // loopback (a local ollama-style server)
+		"http://10.0.0.5:8000/v1",     // RFC1918 10/8
+		"http://172.16.4.9:8000",      // RFC1918 172.16/12
+		"http://192.168.1.50:8000/v1", // RFC1918 192.168/16
+		"http://169.254.169.254/v1",   // even the cloud-metadata address: an operator descriptor
+		"http://[::1]:8000/v1",        // is TRUSTED input, unlike a peer ad, and stays unfiltered
+	} {
+		o := pollinationsDescriptor(baseURL)
+		if err := onboarding.Validate(o); err != nil {
+			t.Errorf("operator descriptor with base_url %q rejected: %v (validateBaseURL must stay unfiltered — the SSRF guard belongs ONLY to the peer-discovery path)", baseURL, err)
+		}
+	}
+}
+
+// TestProbe_OperatorPrivateIPVendorStillLiveProbes goes one step further than the structural
+// check above: it drives the REAL live probe (onboarding.Probe, the same call the go-live gate
+// makes) against a REAL HTTP server bound to loopback (127.0.0.1, private address space) and
+// proves it still succeeds end-to-end — the operator path's actual runtime behavior, not just
+// that Validate declines to error.
+func TestProbe_OperatorPrivateIPVendorStillLiveProbes(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	srv := groqWireServer(t) // a REAL httptest.Server — its URL is necessarily 127.0.0.1:<port>
+	if !strings.Contains(srv.URL, "127.0.0.1") {
+		t.Fatalf("test server URL %q is not on loopback — this test needs a private-address host to prove anything", srv.URL)
+	}
+	o := groqDescriptor(srv.URL)
+	if err := onboarding.Validate(o); err != nil {
+		t.Fatalf("validate operator descriptor on loopback %q: %v", srv.URL, err)
+	}
+	rep, err := onboarding.Probe(ctx, o, "gsk-test-operator-secret", nil)
+	if err != nil {
+		t.Fatalf("live probe of operator descriptor on loopback %q: %v", srv.URL, err)
+	}
+	if !rep.ChatOK {
+		t.Errorf("probe report incomplete for operator loopback vendor: %+v", rep)
+	}
+}
+
 func TestProbe_GoodDescriptorsPassLive(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()

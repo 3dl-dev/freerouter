@@ -21,6 +21,18 @@ type ProviderDescriptor struct {
 	Auth         Auth         `json:"auth"`               // credential SCHEME + reference, never the secret
 	OpenAICompat OpenAICompat `json:"openai_compat"`      // wire paths + field-map + capability set
 	DataPolicy   DataPolicy   `json:"data_policy"`        // feeds provider.data_collection / :zdr filtering (§1.4)
+
+	// SettlementMode + SettlementChainID declare the settlement rail this provider serves
+	// under (freerouter-d9d routing safety, CROSS-MODE REFUSAL; docs/design/
+	// federation-settlement.md invariant (5)). Only a federated PEER vendor sets these
+	// (internal/peer/ad.go, mirroring the peer ad's own settlement_mode/chain_id); an
+	// ordinary local vendor leaves both "" — no settlement mode declared, because serving a
+	// model directly needs no cross-instance settlement rail at all. Pure routing-eligibility
+	// metadata, never a metering/billing value (see the package boundary note above) — the
+	// catalog lifts it onto Endpoint verbatim and the resolver (internal/catalog/resolve.go)
+	// is the only reader.
+	SettlementMode    string `json:"settlement_mode,omitempty"`
+	SettlementChainID string `json:"settlement_chain_id,omitempty"`
 }
 
 // Auth describes the credential SCHEME for a vendor — never the secret itself. The secret
@@ -110,6 +122,22 @@ type Model struct {
 	// so the vendor receives its own id, not the catalog id. EMPTY means "catalog id IS the wire
 	// id" — buildEndpoint defaults EgressModelID to ID, preserving adapters whose ids coincide.
 	Egress string `json:"-"`
+
+	// EgressWire is Egress's JSON-SERIALIZABLE counterpart, for a model that arrives through
+	// the descriptor-SUBMISSION pipeline (contract.DescriptorSubmission's raw JSON body:
+	// operator HTTP submission, or a federated peer ad — internal/peer/ad.go) rather than as
+	// a directly-constructed Go value. Egress itself is `json:"-"` (by design: it must NEVER
+	// reach GET /models), so it does not survive onboarding.ValidateRaw's json.Unmarshal — a
+	// submission that needs a wire id distinct from its catalog id sets THIS field instead;
+	// ValidateRaw copies it onto Egress right after unmarshalling (Egress wins if already
+	// set — a directly-constructed value never sets EgressWire). It is EQUALLY excluded from
+	// the public surface, but PROCEDURALLY rather than structurally: core/models.go's
+	// handleModels unconditionally blanks it before responding (mirroring how it POPULATES
+	// Links there) — so it is enforced by the same GET /models parity ratchet
+	// (internal/parity/models_parity_test.go) Egress/Quantization already answer to, not a
+	// weaker guarantee. freerouter-canonical-wire: this is what lets a peer's advertised
+	// native model id survive to Endpoint.EgressModelID once its ad is admitted.
+	EgressWire string `json:"egress_model_id,omitempty"`
 
 	// The three oracle-REQUIRED model-object fields freerouter closed in parity epic #5.
 	// All mirror the oracle §1.3 model object; none carries a metering/tenancy concept.

@@ -68,6 +68,17 @@ func ValidateRaw(raw []byte) (adapter.Onboarding, error) {
 	if err := json.Unmarshal(raw, &o); err != nil {
 		return adapter.Onboarding{}, fmt.Errorf("onboarding: descriptor is not valid JSON: %w", err)
 	}
+	// adapter.Model.Egress is `json:"-"` (it must never reach GET /models) so it never
+	// survived the unmarshal above — a submission that needs a wire id distinct from its
+	// catalog id (a federated peer, internal/peer/ad.go) carries it on the JSON-visible
+	// EgressWire field instead. Lift it onto Egress now, the one choke point every
+	// descriptor submission passes through, so every downstream consumer (the gate, the
+	// live catalog register) sees it exactly as a directly-constructed adapter.Model would.
+	for i := range o.Models {
+		if o.Models[i].Egress == "" && o.Models[i].EgressWire != "" {
+			o.Models[i].Egress = o.Models[i].EgressWire
+		}
+	}
 	if err := Validate(o); err != nil {
 		return adapter.Onboarding{}, err
 	}
@@ -211,6 +222,14 @@ func validateRootedPath(field, p string, required bool) error {
 	return nil
 }
 
+// peerVendorPrefix is the federated-peer catalog-entry vendor convention (internal/peer.
+// VendorSlug: "peer:<pubkey>"). onboarding cannot import internal/peer (internal/peer's
+// worker.go already imports onboardsvc, which imports this package — the reverse would
+// cycle), so the prefix is duplicated here as a literal, mirroring the same deliberate
+// duplication in internal/catalog/resolve.go and internal/onboardsvc/service.go. Keep in
+// lockstep with internal/peer.VendorSlug if that convention changes.
+const peerVendorPrefix = "peer:"
+
 func validateDiscovery(d adapter.ProviderDescriptor, models []adapter.Model) error {
 	switch d.OpenAICompat.Discovery {
 	case generic.DiscoveryOpenAIList:
@@ -220,11 +239,21 @@ func validateDiscovery(d adapter.ProviderDescriptor, models []adapter.Model) err
 		if len(models) == 0 {
 			return fmt.Errorf("onboarding: discovery=%q requires a non-empty inline model list (else the catalog is empty)", d.OpenAICompat.Discovery)
 		}
+		// A federated peer's inline model id is the SHARED CANONICAL author/slug
+		// (internal/canonical.Resolve, internal/peer/ad.go), deliberately NOT prefixed with
+		// the peer's own vendor slug — that is what lets a peer's model coalesce into the
+		// same catalog record as a local vendor serving the same canonical model
+		// (freerouter-canonical-wire). The author/slug-prefix requirement below exists to
+		// stop an ordinary operator-submitted static vendor from claiming an id under a
+		// namespace it does not own; it does not apply to the peer-discovery vendor
+		// convention, which is a distinct, already-carved-out onboarding path (see
+		// onboardsvc.Service.buildProvider's identical peerVendorPrefix special-case).
+		isPeer := strings.HasPrefix(d.Slug, peerVendorPrefix)
 		for i, m := range models {
 			if strings.TrimSpace(m.ID) == "" {
 				return fmt.Errorf("onboarding: models[%d].id is required", i)
 			}
-			if !strings.HasPrefix(m.ID, d.Slug+"/") {
+			if !isPeer && !strings.HasPrefix(m.ID, d.Slug+"/") {
 				return fmt.Errorf("onboarding: models[%d].id %q must be author/slug-prefixed %q/… (oracle §1.3)", i, m.ID, d.Slug)
 			}
 		}

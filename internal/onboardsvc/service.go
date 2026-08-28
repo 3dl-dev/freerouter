@@ -33,12 +33,15 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/3dl-dev/freerouter/internal/adapter"
 	"github.com/3dl-dev/freerouter/internal/adapter/generic"
+	peeradapter "github.com/3dl-dev/freerouter/internal/adapter/peer"
 	"github.com/3dl-dev/freerouter/internal/descstore"
 	frmeter "github.com/3dl-dev/freerouter/internal/meter"
 	"github.com/3dl-dev/freerouter/internal/onboarding"
+	"github.com/3dl-dev/freerouter/internal/peer/contract"
 )
 
 // LiveCatalog is the LIVE, in-process routing catalog a gated descriptor is hot-registered
@@ -124,23 +127,24 @@ func (s Submission) generateInput() GenerateInput {
 }
 
 // Stage marks how far an onboarding attempt got — for a precise pass/fail to the provider and
-// for mapping to an HTTP status.
-type Stage string
+// for mapping to an HTTP status. Alias of internal/peer/contract.Stage (freerouter-reg): the
+// descriptor-accept SIGNATURE types moved to a neutral package so internal/peer can depend on
+// them without importing onboardsvc (see contract.go's doc comment for the full cycle story).
+// This alias keeps onboardsvc.Stage/onboardsvc.StageGate etc. valid for every existing caller
+// (cmd/vendorgen, internal/gateway, internal/conformance) — onboardsvc.Stage IS contract.Stage,
+// not a converted copy.
+type Stage = contract.Stage
 
 const (
-	StageGenerate Stage = "generate" // the generator (Claude) failed to produce a descriptor
-	StageGate     Stage = "gate"     // Validate / live probe / seam-metering proof rejected it
-	StagePersist  Stage = "persist"  // gated OK but the durable write failed
-	StageLive     Stage = "live"     // passed the gate and is now stored routable
+	StageGenerate = contract.StageGenerate // the generator (Claude) failed to produce a descriptor
+	StageGate     = contract.StageGate     // Validate / live probe / seam-metering proof rejected it
+	StagePersist  = contract.StagePersist  // gated OK but the durable write failed
+	StageLive     = contract.StageLive     // passed the gate and is now stored routable
 )
 
-// Result is the outcome of one onboarding attempt.
-type Result struct {
-	Stage      Stage
-	Onboarding adapter.Onboarding     // the generated (and, when live, persisted) bundle
-	Probe      onboarding.ProbeReport // live-probe findings (populated once the probe ran)
-	Seam       onboarding.SeamReport  // the settled seam-metering proof (populated on live)
-}
+// Result is the outcome of one onboarding attempt. Alias of internal/peer/contract.Result —
+// see the Stage alias comment above for why.
+type Result = contract.Result
 
 // Service is the runtime onboarding service. It is stateless: every Onboard call re-runs
 // generate -> gate -> persist with no server-side session, so it fits the same scale-to-zero
@@ -216,13 +220,37 @@ func (s *Service) Onboard(ctx context.Context, sub Submission) (Result, error) {
 	// surface the failure (the self-serve promise was not fully met this process) but the
 	// persisted state stands.
 	if s.Live != nil {
-		if err := s.Live.Register(ctx, generic.FromOnboarding(onb, s.HTTP)); err != nil {
+		if err := s.Live.Register(ctx, s.buildProvider(onb)); err != nil {
 			return Result{Stage: StageLive, Onboarding: onb, Probe: prep, Seam: srep},
 				fmt.Errorf("onboardsvc: hot-register gated descriptor (persisted, routable next cold start): %w", err)
 		}
 	}
 
 	return Result{Stage: StageLive, Onboarding: onb, Probe: prep, Seam: srep}, nil
+}
+
+// peerVendorPrefix is the federated-peer catalog-entry vendor convention
+// (internal/peer.VendorSlug: "peer:<pubkey>"). onboardsvc cannot import internal/peer here to
+// call VendorSlug/an equivalent check directly without pulling in more than this decision needs
+// (internal/adapter/peer, which onboardsvc DOES import for buildProvider below, already reaches
+// internal/peer transitively — but keeping this check a local literal, mirroring
+// internal/catalog/resolve.go's identical duplication, keeps the two independent and avoids
+// coupling this file's vendor-detection to internal/peer's public surface). Keep in lockstep
+// with internal/peer.VendorSlug if that convention changes.
+const peerVendorPrefix = "peer:"
+
+// buildProvider wraps a gated, persisted descriptor into the adapter.Provider that gets
+// hot-registered into the live catalog. A federated peer's descriptor (vendor slug
+// "peer:<pubkey>", produced by internal/peer/ad.go's ToDescriptorSubmission) becomes an
+// internal/adapter/peer.Adapter — the settlement-carrying peer shim — so a discovered peer
+// actually routes through per-chunk settlement (freerouter-reg). Every other descriptor
+// (operator-onboarded vendors, both the generator path and the HTTP descriptor-accept path)
+// becomes the ONE generic adapter, unchanged.
+func (s *Service) buildProvider(onb adapter.Onboarding) adapter.Provider {
+	if strings.HasPrefix(onb.Provider.Slug, peerVendorPrefix) {
+		return peeradapter.New(onb.Provider, onb.Models, s.HTTP)
+	}
+	return generic.FromOnboarding(onb, s.HTTP)
 }
 
 // OnboardResponse is the JSON body the endpoint returns. It never carries the submitted

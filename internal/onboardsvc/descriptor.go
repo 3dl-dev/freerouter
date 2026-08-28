@@ -29,20 +29,20 @@ import (
 	"strconv"
 
 	"github.com/3dl-dev/freerouter/internal/adapter"
-	"github.com/3dl-dev/freerouter/internal/adapter/generic"
 	"github.com/3dl-dev/freerouter/internal/onboarding"
+	"github.com/3dl-dev/freerouter/internal/peer/contract"
 )
 
 // DescriptorSubmission is the body of the descriptor-accept endpoint. Descriptor is the
-// COMPLETE adapter.Onboarding bundle the external agent generated off-platform, carried as raw
-// JSON so onboarding.ValidateRaw can scan the exact bytes for an injected metering/tenant key
+// COMPLETE adapter.Onboarding bundle the external agent generated off-platform (or, for a
+// federated peer, internal/peer/ad.go's adaptation of a signed nostr ad), carried as raw JSON
+// so onboarding.ValidateRaw can scan the exact bytes for an injected metering/tenant key
 // (which unmarshalling into the typed struct would silently drop). Secret is the
 // provider-submitted vendor credential — used ONLY for the live probe + the seam credential
 // registration, NEVER persisted (only Auth.KeyEnv, a reference, is) and NEVER echoed back.
-type DescriptorSubmission struct {
-	Descriptor json.RawMessage `json:"descriptor"`
-	Secret     string          `json:"secret,omitempty"`
-}
+// Alias of internal/peer/contract.DescriptorSubmission — see service.go's Stage alias comment
+// (freerouter-reg import-cycle break) for why.
+type DescriptorSubmission = contract.DescriptorSubmission
 
 // AcceptDescriptor runs the descriptor-accept go-live flow: validate the SUBMITTED descriptor
 // (structural + raw metering-leak scan + never-bill-0 pricing) -> gate it against the vendor's
@@ -104,12 +104,14 @@ func (s *Service) AcceptDescriptor(ctx context.Context, ownerTenant string, sub 
 	}
 
 	// (6) Hot-register into the LIVE catalog so the vendor is Route()-able in THIS process with no
-	// restart. Same "descriptor becomes a Provider" step the cold-start durable load performs
-	// (generic.FromOnboarding -> catalog.Register), run live. It runs AFTER the durable Put: even
-	// if this live register fails the vendor is not lost — it becomes routable at the next cold
-	// start. We surface the failure but the persisted state stands.
+	// restart. Same "descriptor becomes a Provider" step the cold-start durable load performs,
+	// run live — buildProvider (service.go) picks internal/adapter/peer.Adapter for a federated
+	// peer's descriptor (vendor slug "peer:<pubkey>") and generic.FromOnboarding for every other
+	// vendor. It runs AFTER the durable Put: even if this live register fails the vendor is not
+	// lost — it becomes routable at the next cold start. We surface the failure but the persisted
+	// state stands.
 	if s.Live != nil {
-		if err := s.Live.Register(ctx, generic.FromOnboarding(onb, s.HTTP)); err != nil {
+		if err := s.Live.Register(ctx, s.buildProvider(onb)); err != nil {
 			return Result{Stage: StageLive, Onboarding: onb, Probe: prep, Seam: srep},
 				fmt.Errorf("onboardsvc: hot-register gated descriptor (persisted, routable next cold start): %w", err)
 		}

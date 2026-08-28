@@ -120,10 +120,10 @@ func TestChatCapable_ExcludesNonText(t *testing.T) {
 	textOnly := Endpoint{Model: adapter.Model{Architecture: adapter.Architecture{OutputModalities: []string{"text"}}}}
 	imageOnly := Endpoint{Model: adapter.Model{Architecture: adapter.Architecture{OutputModalities: []string{"image"}}}}
 	undeclared := Endpoint{Model: adapter.Model{}}
-	if !chatCapable(textOnly) || !chatCapable(undeclared) {
+	if !textOnly.ChatCapable() || !undeclared.ChatCapable() {
 		t.Fatal("text-output and undeclared endpoints must be chat-capable")
 	}
-	if chatCapable(imageOnly) {
+	if imageOnly.ChatCapable() {
 		t.Fatal("an image-only output endpoint must not be chat-capable")
 	}
 }

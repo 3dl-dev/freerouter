@@ -122,7 +122,7 @@ func cheapestServable(eps []Endpoint, params RequestedParams) (float64, bool) {
 	best := 0.0
 	found := false
 	for _, e := range eps {
-		if !chatCapable(e) || !autoParamCompatible(e, params) {
+		if !e.ChatCapable() || !autoParamCompatible(e, params) {
 			continue
 		}
 		p := perTokenToPerMTok(e.Price.Completion)
@@ -134,11 +134,13 @@ func cheapestServable(eps []Endpoint, params RequestedParams) (float64, bool) {
 	return best, found
 }
 
-// chatCapable reports whether an endpoint can serve a chat completion. The heuristic is lenient:
+// ChatCapable reports whether an endpoint can serve a chat completion. The heuristic is lenient:
 // an endpoint qualifies unless it DECLARES output modalities that exclude "text" (freerouter only
 // routes chat today, and most adapters leave modalities unset). This is deliberately minimal —
-// richer capability classification is deferred with the rest of the real auto-router.
-func chatCapable(e Endpoint) bool {
+// richer capability classification is deferred with the rest of the real auto-router. Exported so
+// the chat router can reject a DIRECT request for a non-chat model (embedding/image/speech) with a
+// clean 4xx before reserving, instead of egressing and returning an opaque 502 (freerouter-45f).
+func (e Endpoint) ChatCapable() bool {
 	mods := e.Model.Architecture.OutputModalities
 	if len(mods) == 0 {
 		return true // undeclared → assume chat-capable (the common case for onboarded adapters)

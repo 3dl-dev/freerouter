@@ -59,6 +59,12 @@ type Endpoint struct {
 	// Health it is MEASURED observability, never adapter-declared, and it is left zero until a
 	// refresh runs.
 	LastOutage time.Time
+	// SettlementMode/SettlementChainID are lifted verbatim from the provider descriptor's
+	// declared settlement fields (freerouter-d9d routing safety, CROSS-MODE REFUSAL) — "" for
+	// an ordinary local vendor, a federated peer's advertised rail for a "peer:<pubkey>"
+	// vendor. Read ONLY by the resolver (resolve.go); never a metering/billing value.
+	SettlementMode    string
+	SettlementChainID string
 }
 
 // buildEndpoint derives one Endpoint's facets from a provider descriptor, the provider, and
@@ -80,16 +86,18 @@ func buildEndpoint(desc adapter.ProviderDescriptor, p adapter.Provider, m adapte
 		egressID = m.ID
 	}
 	return Endpoint{
-		Key:             desc.Slug + "|" + m.ID,
-		Vendor:          desc.Slug,
-		Provider:        p,
-		Model:           m,
-		Price:           m.Pricing,
-		ContextLength:   m.ContextLength,
-		SupportedParams: params,
-		Quantization:    m.Quantization, // vendor-declared per-endpoint quant (oracle PublicEndpoint.quantization)
-		EgressModelID:   egressID,
-		DataPolicy:      desc.DataPolicy,
+		Key:               desc.Slug + "|" + m.ID,
+		Vendor:            desc.Slug,
+		Provider:          p,
+		Model:             m,
+		Price:             m.Pricing,
+		ContextLength:     m.ContextLength,
+		SupportedParams:   params,
+		Quantization:      m.Quantization, // vendor-declared per-endpoint quant (oracle PublicEndpoint.quantization)
+		EgressModelID:     egressID,
+		DataPolicy:        desc.DataPolicy,
+		SettlementMode:    desc.SettlementMode,
+		SettlementChainID: desc.SettlementChainID,
 	}
 }
 
@@ -113,11 +121,31 @@ type Catalog struct {
 	mu      sync.RWMutex
 	byModel map[string]*endpoints
 	order   []string // model ids in first-registration order — drives Models() ordering
+
+	// localSettlementMode/localSettlementChainID are THIS instance's configured federation
+	// settlement rail (freerouter-d9d CROSS-MODE REFUSAL; docs/design/
+	// federation-settlement.md invariant (5)). The zero value ("") means no settlement mode
+	// is configured — the resolver then fails CLOSED, refusing every peer-vendor candidate
+	// (an unconfigured instance can prove compatibility with nothing), rather than silently
+	// treating "unconfigured" as "compatible with any mode."
+	localSettlementMode    string
+	localSettlementChainID string
 }
 
 // New returns an empty catalog. Register providers into it before serving.
 func New() *Catalog {
 	return &Catalog{byModel: make(map[string]*endpoints)}
+}
+
+// SetLocalSettlement configures this instance's federation settlement mode+chain — the value
+// CROSS-MODE REFUSAL (resolve.go, freerouter-d9d) compares every peer-vendor candidate's
+// advertised settlement mode+chain against. Typically called once at boot from operator
+// config; safe to call at any time (write-locked, like Register).
+func (c *Catalog) SetLocalSettlement(mode, chainID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.localSettlementMode = mode
+	c.localSettlementChainID = chainID
 }
 
 // Register discovers a provider's normalized catalog (adapter.Models) and APPENDS an endpoint

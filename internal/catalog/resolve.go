@@ -20,8 +20,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"math/rand"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -124,6 +126,10 @@ func (c *Catalog) Resolve(spec RouteSpec) (RouteResult, error) {
 		snapshot := append([]Endpoint(nil), eps.list...)
 
 		filtered := filterEndpoints(snapshot, prefs, spec.Params)
+		// freerouter-d9d ROUTING SAFETY: GAP-FILL ONLY + CROSS-MODE REFUSAL, applied to THIS
+		// model's candidates before sort. Must run on every path (Only/Ignore/etc. must never
+		// smuggle a peer-vendor endpoint past these two invariants).
+		filtered = restrictFederationCandidates(snapshot, filtered, c.localSettlementMode, c.localSettlementChainID)
 		if len(filtered) == 0 {
 			continue
 		}
@@ -135,10 +141,109 @@ func (c *Catalog) Resolve(spec RouteSpec) (RouteResult, error) {
 		}
 	}
 
+	// freerouter-d9d ROUTING SAFETY: NEVER-DEARER, applied to the FULL cross-model candidate
+	// list (the "next-best option" may be a different model in the fallback chain — gap-fill
+	// above already forbids a peer and a local endpoint coexisting for the SAME model).
+	candidates = dropDearerFederatedCandidates(candidates)
+
 	if len(candidates) == 0 {
 		return RouteResult{}, ErrNoEndpoints
 	}
 	return RouteResult{Candidates: candidates, ModelForID: candidates[0].Model.ID}, nil
+}
+
+// peerVendorPrefix is the federated-peer catalog-entry vendor convention (internal/peer.
+// VendorSlug: "peer:<pubkey>"). catalog cannot import internal/peer — internal/peer already
+// imports catalog (stager.go), so the reverse would cycle — so the "peer:" prefix is
+// duplicated here. Keep in lockstep with internal/peer.VendorSlug if that convention changes;
+// peer_test.go / resolve_internal_test.go both assert the literal prefix.
+const peerVendorPrefix = "peer:"
+
+// isPeerVendor reports whether an endpoint's vendor slug names a federated peer catalog entry
+// rather than an operator-onboarded local vendor.
+func isPeerVendor(vendor string) bool {
+	return strings.HasPrefix(vendor, peerVendorPrefix)
+}
+
+// restrictFederationCandidates enforces two freerouter-d9d routing-safety invariants on ONE
+// requested model's candidate list, before sort:
+//
+//   - GAP-FILL ONLY: if the operator holds this model from ANY non-peer (local) vendor, every
+//     peer-vendor endpoint is dropped for this model — federation only ever fills a genuine
+//     gap in local coverage; it never undercuts a model the operator already serves itself,
+//     even when a peer's ad is cheaper.
+//   - CROSS-MODE REFUSAL: a peer-vendor endpoint whose settlement mode+chain does not EXACTLY
+//     match this catalog's configured local settlement mode+chain is dropped. This re-checks,
+//     independently, what internal/peer.Worker.Admit already enforces at discovery time
+//     (before a cross-mode ad ever reaches the descriptor pipeline) — defense in depth: the
+//     routing decision must never simply trust that a catalog entry was admitted safely.
+//
+// snapshot is the RAW (pre-prefs-filter) endpoint set for this model id, used only to decide
+// whether the operator holds the model locally — filtering by the caller's OWN preferences
+// (Only/Ignore/etc.) must never make a truly-local model look like a gap. filtered is the
+// prefs-filtered set the exclusion actually applies to.
+func restrictFederationCandidates(snapshot, filtered []Endpoint, localMode, localChain string) []Endpoint {
+	hasLocal := false
+	for _, e := range snapshot {
+		if !isPeerVendor(e.Vendor) {
+			hasLocal = true
+			break
+		}
+	}
+	out := make([]Endpoint, 0, len(filtered))
+	for _, e := range filtered {
+		if isPeerVendor(e.Vendor) {
+			if hasLocal {
+				continue // GAP-FILL ONLY: this model is already held locally
+			}
+			if e.SettlementMode != localMode || e.SettlementChainID != localChain {
+				continue // CROSS-MODE REFUSAL
+			}
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// dropDearerFederatedCandidates enforces freerouter-d9d NEVER-DEARER: a federated (peer-
+// vendor) candidate priced above the buyer's cheapest available non-peer option ANYWHERE in
+// the full resolved candidate list — the buyer's next-best option, their own BYO key / a
+// direct provider (docs/design/federation-settlement.md: "never route federated if it is
+// dearer than the buyer's next-best option") — is dropped. It runs over the FULL cross-model
+// candidate list (not per requested model): after restrictFederationCandidates, a peer and a
+// local endpoint can only coexist here when they serve DIFFERENT models in the caller's
+// models[] fallback chain (gap-fill-only already forbids them coexisting for the SAME model).
+// When no non-peer candidate survives anywhere (a pure gap-fill resolution with no direct
+// alternative at all), there is no next-best option to compare against, so every peer
+// candidate passes through unchanged — that is exactly the intended gap-fill-with-no-
+// alternative case.
+func dropDearerFederatedCandidates(candidates []Endpoint) []Endpoint {
+	bestNonPeer := math.Inf(1)
+	for _, e := range candidates {
+		if !isPeerVendor(e.Vendor) {
+			if p := effectivePrice(e); p < bestNonPeer {
+				bestNonPeer = p
+			}
+		}
+	}
+	if math.IsInf(bestNonPeer, 1) {
+		return candidates // no direct alternative anywhere: nothing to compare against
+	}
+	out := make([]Endpoint, 0, len(candidates))
+	for _, e := range candidates {
+		if isPeerVendor(e.Vendor) && effectivePrice(e) > bestNonPeer {
+			continue // NEVER-DEARER: dearer than the buyer's next-best direct option
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// effectivePrice is the per-MTok completion price used to compare a federated candidate's
+// cost against the buyer's next-best option — the same metric sortEndpoints' "price" strategy
+// ranks by.
+func effectivePrice(e Endpoint) float64 {
+	return perTokenToPerMTok(e.Price.Completion)
 }
 
 // splitVariant separates a requested model id into its base id and any ":variant" suffixes.

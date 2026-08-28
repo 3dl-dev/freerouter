@@ -301,6 +301,17 @@ func routeMetered(w http.ResponseWriter, r *http.Request, cfg *Config, req ChatC
 	}
 	candidates := result.Candidates
 
+	// A DIRECT request for a NON-chat model (embedding/image/speech/video) resolves to real
+	// endpoints — the vendor DOES serve it — but every one would reject a /chat/completions POST,
+	// producing an opaque 502 "all providers failed" AFTER a wasted reservation. Reject it cleanly
+	// here, BEFORE reserving, naming the model's actual output modality so the caller knows to use
+	// the right surface. (Auto requests are already filtered to chat-capable candidates upstream in
+	// AutoCandidates, so this only ever fires for an explicit non-chat model id — freerouter-45f.)
+	if !anyChatCapable(candidates) {
+		writeAPIError(w, http.StatusBadRequest, nonChatModelMessage(req.Model, candidates))
+		return
+	}
+
 	// --- epic #4 REQUEST PREP: message transforms + web-search grounding (localized; pre-reserve)
 	// These run AFTER Resolve (the candidates' context windows / served vendors are now known) and
 	// BEFORE the reservation is sized/taken, so the reservation reflects the FINAL request. They
@@ -338,6 +349,41 @@ func routeMetered(w http.ResponseWriter, r *http.Request, cfg *Config, req ChatC
 		return
 	}
 	nonStreamMetered(ctx, w, cfg, tenant, res, candidates, req, allowFallbacks, enc)
+}
+
+// anyChatCapable reports whether ANY resolved candidate can serve a chat completion (text output).
+// Coalescing groups endpoints by canonical model identity, so a model's candidates share a
+// modality in practice; a false result cleanly means "this model is not a chat model."
+func anyChatCapable(candidates []catalog.Endpoint) bool {
+	for _, e := range candidates {
+		if e.ChatCapable() {
+			return true
+		}
+	}
+	return false
+}
+
+// nonChatModelMessage builds the 400 body for a non-chat model POSTed to /chat/completions,
+// naming the model's declared output modality (image/embedding/audio/video) so the caller knows
+// why. Falls back to a generic phrasing when the modality is undeclared (which never reaches here,
+// since undeclared endpoints are treated as chat-capable).
+func nonChatModelMessage(model string, candidates []catalog.Endpoint) string {
+	kind := ""
+	for _, e := range candidates {
+		for _, m := range e.Model.Architecture.OutputModalities {
+			if m != "text" && m != "" {
+				kind = m
+				break
+			}
+		}
+		if kind != "" {
+			break
+		}
+	}
+	if kind == "" {
+		return "model " + model + " is not a chat model; /chat/completions serves text-output models"
+	}
+	return "model " + model + " is a " + kind + " model, not a chat model; /chat/completions serves text-output models"
 }
 
 // worstCaseEstimate returns the largest per-candidate reservation estimate, so the single hold

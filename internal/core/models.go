@@ -30,6 +30,12 @@ func handleModels(w http.ResponseWriter, _ *http.Request, cfg *Config) {
 	for i := range models {
 		links := adapter.ModelLinks{Details: modelEndpointsPath(models[i].ID)}
 		models[i].Links = &links
+		// EgressWire (adapter.Model) is the JSON-serializable carrier a descriptor
+		// submission (operator HTTP, or a federated peer ad) uses to get its wire id past
+		// onboarding.ValidateRaw's json.Unmarshal onto Egress — it must never itself reach
+		// GET /models (same boundary Egress/Quantization answer to, oracle §1.3 has no such
+		// field). Models() returned a defensive copy, so this mutation is local.
+		models[i].EgressWire = ""
 	}
 	writeJSON(w, http.StatusOK, modelsResponse{Data: models})
 }

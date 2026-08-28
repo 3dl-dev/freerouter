@@ -29,7 +29,6 @@ import (
 	"github.com/3dl-dev/freerouter/metering"
 
 	"github.com/3dl-dev/freerouter/internal/adapter"
-	"github.com/3dl-dev/freerouter/internal/authcode"
 	"github.com/3dl-dev/freerouter/internal/adapter/bedrock"
 	"github.com/3dl-dev/freerouter/internal/adapter/deepinfra"
 	"github.com/3dl-dev/freerouter/internal/adapter/fireworks"
@@ -39,6 +38,7 @@ import (
 	"github.com/3dl-dev/freerouter/internal/adapter/mistral"
 	"github.com/3dl-dev/freerouter/internal/adapter/novita"
 	"github.com/3dl-dev/freerouter/internal/adapter/together"
+	"github.com/3dl-dev/freerouter/internal/authcode"
 	"github.com/3dl-dev/freerouter/internal/catalog"
 	"github.com/3dl-dev/freerouter/internal/catalog/health"
 	"github.com/3dl-dev/freerouter/internal/core"
@@ -173,6 +173,18 @@ type Config struct {
 	// orchestration is proven end-to-end without moving real money. Not a self-hoster knob.
 	// When neither this nor PaymentAccessToken is set, POST /api/v1/payouts serves a clean 503.
 	PayoutClient pay.Payout `json:"-"`
+
+	// --- FEDERATED PEER-SERVE (federation-seller-serve §3/S5, freerouter-mount) ---
+	// PeerServe configures the SELLER-side federated-inference mount (POST
+	// /v1/peer/chat/completions, peer_serve.go): this instance accepts inference from a
+	// federated peer buyer, served from ITS OWN catalog + metered egress (the unchanged
+	// Reserve/Settle seam), gated on internal/peer/serve's structural admission (guard-4 +
+	// ceiling) and paid in incoming EIP-3009 vouchers. Zero value (Enabled=false, the
+	// default) leaves the route mounted but degraded to a clean 503 — see disabledOnboardHandler
+	// for the identical degrade-clean convention. Not yet env-wired (a self-hoster knob is a
+	// follow-on item); set by the boot wiring or directly by a test.
+	PeerServe PeerServeConfig `json:"-"`
+	// --- end FEDERATED PEER-SERVE block ---
 }
 
 // ProviderConfig is one onboarded vendor as CONFIG DATA (the generic descriptor-driven
@@ -478,6 +490,24 @@ func Build(ctx context.Context, cfg Config) (*Gateway, error) {
 	// path). Enabled whenever the backend has a durable descriptor store; otherwise a clean 503.
 	descriptorHandler := buildDescriptorOnboardMount(ctx, rt, prov, cat, backend, descStore)
 
+	// (6c) Mount the FEDERATED PEER-SERVE endpoint (POST /v1/peer/chat/completions,
+	// freerouter-mount / federation-seller-serve S5): this instance's inbound half of peer
+	// federation. It is composed exactly like the onboarding mounts above — out of the
+	// tenant-Bearer metered path, degrade-clean to a 503 when not configured (cfg.PeerServe.
+	// Enabled false, the default) — never bending routeMetered/requireTenant for a peer, which
+	// carries no tenant Bearer.
+	peerServeHandler, err := buildPeerServeMount(ctx, cfg, rt, prov, cat, operatorRoot)
+	if err != nil {
+		if descStore != nil {
+			_ = descStore.Close()
+		}
+		if prefStore != nil {
+			_ = prefStore.Close()
+		}
+		_ = rt.Close()
+		return nil, err
+	}
+
 	mux := http.NewServeMux()
 	mux.Handle("/", coreHandler)
 	// GATE the supply-side onboard surface (freerouter-b71): only a Bearer that resolves (via
@@ -492,6 +522,11 @@ func Build(ctx context.Context, cfg Config) (*Gateway, error) {
 	// owner attribution recorded in the descriptor store. Same RequireProvider gate — the
 	// descriptor path re-uses the exact security surface, never a weaker one.
 	mux.HandleFunc("POST /api/v1/providers/onboard/descriptor", core.RequireProvider(rt.Meter, prov, descriptorHandler))
+	// The peer-serve route needs NO RequireProvider/Bearer gate — a federated peer buyer
+	// carries no tenant Bearer at all (that is exactly why routeMetered/requireTenant is not
+	// reused, per the design). Its own admission (signed request envelope + guard-4 +
+	// exposure ceiling) is the gate, enforced inside the handler before any upstream call.
+	mux.HandleFunc("POST /v1/peer/chat/completions", peerServeHandler)
 
 	// (7) Start the telemetry-refresh loop (epic #3): periodically fold the health store's
 	// measured metrics into the catalog's endpoints so the pure resolver's throughput/latency

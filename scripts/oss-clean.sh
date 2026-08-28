@@ -103,6 +103,9 @@ ALLOWED_DOMAINS=(
   hyperbolic.ai       # www.hyperbolic.ai — Hyperbolic website/pricing (breadth #2)
   novita.ai           # api.novita.ai — Novita provider (breadth #2)
 
+  # --- public blockchain infrastructure (federation settlement, not operator config) ---
+  base.org            # sepolia.base.org — public Base-Sepolia testnet RPC (federation settlement tests)
+
   # --- RFC-2606 / generic placeholders (never real infra) ---
   example.com         # covers example.com, groq.example.com, groq-v2.example.com
   vendor.com          # api.vendor.com — generic UI placeholder in web/src/App.tsx
@@ -134,6 +137,16 @@ is_allowed_host() {
     *.test|*.invalid) return 0 ;;                   # RFC-6761 reserved-for-testing TLDs (test fixtures, never real infra)
     "$FORGE_PLACEHOLDER") return 0 ;;
   esac
+  # Bare IPv4 literals carry no registrable-domain identity — the shape this IDENTITY gate
+  # targets is an operator HOSTNAME / email / product-id, and freerouter's own infra is
+  # addressed by hostname (e.g. router.3dl.one), never a hardcoded IP. In practice every bare
+  # IPv4 in the tree is an SSRF-guard test vector (RFC1918 private / 169.254 link-local / 127.x
+  # loopback / 0.0.0.0 / TEST-NET, plus the "just outside the reserved block" cases like
+  # 172.32.0.1, 169.253.x) or a well-known public resolver used as an allowed-case (8.8.8.8,
+  # 1.1.1.1) — the internal/peer/netguard + onboarding SSRF tests. None is operator identity.
+  if [[ "$host" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
+    return 0
+  fi
   # Single-label hosts (no dot) cannot be a public operator domain — skip
   # (e.g. "app", "user", docker-compose service names, "postgres").
   case "$host" in *.*) : ;; *) return 0 ;; esac

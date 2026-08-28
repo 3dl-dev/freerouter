@@ -15,11 +15,88 @@ import (
 
 	"github.com/3dl-dev/freerouter/metering"
 
+	"github.com/3dl-dev/freerouter/internal/adapter"
 	"github.com/3dl-dev/freerouter/internal/catalog"
 	"github.com/3dl-dev/freerouter/internal/core"
 	frmeter "github.com/3dl-dev/freerouter/internal/meter"
 	"github.com/3dl-dev/freerouter/internal/metertest"
 )
+
+// imageOnlyProvider is a minimal adapter.Provider that serves ONE non-chat (image-output) model.
+// Its Chat/ChatStream deliberately error: if the router's pre-reserve non-chat guard ever
+// regresses, egress would be attempted and surface as a 502 — which this test asserts against.
+type imageOnlyProvider struct{ model string }
+
+func (imageOnlyProvider) Descriptor() adapter.ProviderDescriptor {
+	return adapter.ProviderDescriptor{
+		Slug:         "imagevendor",
+		DisplayName:  "Image Vendor",
+		BaseURL:      "http://127.0.0.1:0",
+		Auth:         adapter.Auth{Scheme: "bearer"},
+		OpenAICompat: adapter.OpenAICompat{ChatCompletionsPath: "/v1/chat/completions", Streaming: "sse"},
+	}
+}
+func (p imageOnlyProvider) Models(context.Context) ([]adapter.Model, error) {
+	return []adapter.Model{{
+		ID:            p.model,
+		CanonicalSlug: p.model,
+		Name:          p.model,
+		ContextLength: 8192,
+		Architecture:  adapter.Architecture{InputModalities: []string{"text"}, OutputModalities: []string{"image"}},
+		Pricing:       adapter.Pricing{Prompt: "0.000001", Completion: "0.000001"},
+		TopProvider:   adapter.TopProvider{ContextLength: 8192},
+	}}, nil
+}
+func (imageOnlyProvider) Chat(context.Context, adapter.ChatRequest) (adapter.ChatResponse, error) {
+	return adapter.ChatResponse{}, errors.New("imagevendor: chat must never be called for an image model")
+}
+func (imageOnlyProvider) ChatStream(context.Context, adapter.ChatRequest, func(adapter.ChatChunk) error) error {
+	return errors.New("imagevendor: chatstream must never be called for an image model")
+}
+
+// TestNonChatModelRejectedBeforeEgress proves the router returns a clean 400 (not an opaque 502)
+// when a DIRECT chat request names a non-chat model, WITHOUT reserving or egressing — the
+// follow-up to the modality classification fix. The wallet is fully funded, so a regression that
+// dropped the guard would egress and 502 (or 500), never 400.
+func TestNonChatModelRejectedBeforeEgress(t *testing.T) {
+	const imageModel = "black-forest/flux-test"
+	f := metertest.New(t) // funded by default → a missing guard would egress, not 402
+	cat := f.Catalog(t)
+	if err := cat.Register(context.Background(), imageOnlyProvider{model: imageModel}); err != nil {
+		t.Fatalf("register image provider: %v", err)
+	}
+	h := core.NewHandler(core.Config{
+		Meter:   f.Meter,
+		Catalog: cat,
+		Now:     func() time.Time { return time.Unix(1700000000, 0) },
+		NewID:   func() string { return "chatcmpl-test" },
+	})
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+
+	body := `{"model":"` + imageModel + `","messages":[{"role":"user","content":"hi"}]}`
+	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/v1/chat/completions", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+metertest.DevKey)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("POST: %v", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400 (clean non-chat rejection, not a 502)", resp.StatusCode)
+	}
+	raw, _ := io.ReadAll(resp.Body)
+	if !strings.Contains(string(raw), "image") || !strings.Contains(string(raw), "not a chat model") {
+		t.Errorf("body = %s, want it to name the image modality + 'not a chat model'", strings.TrimSpace(string(raw)))
+	}
+	if f.Upstream.Calls() != 0 {
+		t.Fatalf("upstream calls = %d, want 0 (rejected before egress)", f.Upstream.Calls())
+	}
+	if f.RecordedEventCount() != 0 {
+		t.Fatalf("recorded events = %d, want 0 (no reservation taken)", f.RecordedEventCount())
+	}
+}
 
 // meteredHandler wires the REAL core handler over the fixture's linked meter + a catalog
 // whose provider egresses to the fixture's mock upstream, and wires the ADAPTER's declared
