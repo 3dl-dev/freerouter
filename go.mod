@@ -2,6 +2,8 @@ module github.com/3dl-dev/freerouter
 
 go 1.25.0
 
+toolchain go1.26.6
+
 // freerouter's metering core is now IN-REPO (github.com/3dl-dev/freerouter/metering),
 // linked in-process — no external forge dependency (design.md §4, metering-library.md §7).
 require (
@@ -67,9 +69,9 @@ require (
 	golang.org/x/crypto v0.52.0 // indirect
 	golang.org/x/exp v0.0.0-20251023183803-a4bb9ffd2546 // indirect
 	golang.org/x/net v0.55.0 // indirect
-	golang.org/x/sync v0.20.0 // indirect
+	golang.org/x/sync v0.21.0 // indirect
 	golang.org/x/sys v0.45.0 // indirect
-	golang.org/x/text v0.37.0 // indirect
+	golang.org/x/text v0.39.0 // indirect
 	modernc.org/libc v1.67.6 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.11.0 // indirect
