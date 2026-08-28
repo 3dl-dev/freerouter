@@ -16,7 +16,7 @@ COPY web/ ./
 RUN npm run build
 
 # --- build stage ---------------------------------------------------------------
-FROM golang:1.24 AS build
+FROM golang:1.25 AS build
 WORKDIR /src
 
 # Cache modules first for faster rebuilds.
