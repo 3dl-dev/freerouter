@@ -1,0 +1,460 @@
+<title>Reading the Meter</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;800;900&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+
+<style>
+  /* ============ Meter — a committed light "drafting paper / statement" world.
+     Painted explicitly so it holds on any host ground; no dark variant by design:
+     the whole thesis is escaping the dark-neon template. ============ */
+  :root{
+    --paper:#e4e4de;        /* cool drafting-paper ground */
+    --paper-2:#dcdcd4;      /* recessed */
+    --card:#f2f1ec;         /* raised statement surface */
+    --card-2:#ecebe4;
+    --ink:#191a1d;          /* near-black ink */
+    --ink-2:#3d3f3b;
+    --ink-dim:#6a6c65;      /* captions */
+    --hair:#c8c7bd;         /* hairline rules */
+    --hair-2:#b6b5a9;
+    --signal:#cc3a26;       /* meter needle / rubber stamp — used sparingly */
+    --signal-ink:#a82c1a;
+    --teal:#28505a;         /* live wiring / lineage */
+    --teal-2:#3d6e79;
+    --amber:#b7791f;        /* semantic: warn */
+    --good:#3f6b3a;         /* semantic: ok */
+    --stamp-bg:rgba(204,58,38,.08);
+    --measure:66ch;
+    --f-display:'Archivo', 'Arial Narrow', system-ui, sans-serif;
+    --f-body:'Instrument Sans', system-ui, -apple-system, sans-serif;
+    --f-mono:'IBM Plex Mono', ui-monospace, 'SF Mono', monospace;
+  }
+
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0;
+    background:var(--paper);
+    color:var(--ink);
+    font-family:var(--f-body);
+    font-size:17px;
+    line-height:1.6;
+    letter-spacing:-.003em;
+    /* faint engineering grid, near-invisible */
+    background-image:
+      linear-gradient(var(--hair) 1px, transparent 1px),
+      linear-gradient(90deg, var(--hair) 1px, transparent 1px);
+    background-size:28px 28px, 28px 28px;
+    background-position:-1px -1px;
+    background-blend-mode:multiply;
+  }
+  /* soften the grid so it's texture, not a table */
+  body::before{
+    content:"";position:fixed;inset:0;pointer-events:none;
+    background:var(--paper);opacity:.86;z-index:-1;
+  }
+
+  .wrap{max-width:1060px;margin:0 auto;padding:0 24px}
+  section{padding:64px 0;border-top:1px solid var(--hair)}
+  section:first-of-type{border-top:0}
+
+  h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0;line-height:1.02}
+  p{max-width:var(--measure)}
+  a{color:var(--signal-ink);text-underline-offset:3px}
+
+  /* ---- eyebrow / stamp labels ---- */
+  .eyebrow{
+    font-family:var(--f-mono);font-size:12px;font-weight:500;
+    letter-spacing:.22em;text-transform:uppercase;color:var(--ink-dim);
+    display:inline-flex;align-items:center;gap:10px;
+  }
+  .eyebrow::before{content:"";width:26px;height:1px;background:var(--hair-2)}
+  .stamp{
+    display:inline-block;font-family:var(--f-mono);font-size:11px;font-weight:600;
+    letter-spacing:.14em;text-transform:uppercase;color:var(--signal-ink);
+    border:1.5px solid var(--signal);border-radius:3px;padding:3px 8px;
+    background:var(--stamp-bg);transform:rotate(-1.5deg);
+  }
+
+  /* ============ MASTHEAD ============ */
+  .masthead{padding-top:40px;padding-bottom:8px}
+  .nameplate{
+    display:flex;align-items:baseline;justify-content:space-between;gap:16px;
+    border-bottom:2.5px solid var(--ink);padding-bottom:12px;flex-wrap:wrap;
+  }
+  .nameplate .brand{
+    font-family:var(--f-display);font-weight:900;font-size:19px;
+    letter-spacing:.02em;text-transform:uppercase;
+  }
+  .nameplate .brand b{color:var(--signal)}
+  .nameplate .meta{font-family:var(--f-mono);font-size:12.5px;color:var(--ink-dim);letter-spacing:.02em}
+  .subrule{display:flex;justify-content:space-between;font-family:var(--f-mono);
+    font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-dim);
+    padding:7px 0;border-bottom:1px solid var(--hair)}
+
+  .hero{padding:54px 0 30px}
+  .hero h1{
+    font-weight:900;font-size:clamp(40px,7.2vw,82px);letter-spacing:-.025em;
+    line-height:.94;margin-bottom:22px;
+  }
+  .hero h1 .thin{font-weight:500;color:var(--ink-2)}
+  .hero .lede{font-size:20px;color:var(--ink-2);max-width:60ch}
+  .hero .lede b{color:var(--ink);font-weight:600}
+
+  /* ---- the hero meter ---- */
+  .heroband{display:grid;grid-template-columns:1.5fr 1fr;gap:40px;align-items:center;margin-top:8px}
+  @media(max-width:760px){.heroband{grid-template-columns:1fr}}
+  .meterface{
+    background:var(--card);border:1px solid var(--hair-2);border-radius:8px;
+    padding:20px 20px 14px;box-shadow:0 1px 0 #fff inset, 0 10px 30px -18px rgba(20,20,15,.4);
+  }
+  .meterface .cap{display:flex;justify-content:space-between;font-family:var(--f-mono);
+    font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-dim);margin-bottom:6px}
+  .readout{
+    font-family:var(--f-mono);font-weight:600;font-size:clamp(30px,6vw,44px);
+    letter-spacing:.02em;font-variant-numeric:tabular-nums;color:var(--ink);
+    display:flex;align-items:baseline;gap:8px;
+  }
+  .readout .u{font-size:15px;color:var(--ink-dim);font-weight:500}
+  .dialrow{display:flex;gap:6px;margin-top:12px}
+  .dialrow .tick{height:22px;width:3px;background:var(--hair-2);border-radius:2px}
+  .dialrow .tick.on{background:var(--teal)}
+  .dialrow .tick.hot{background:var(--signal)}
+
+  /* ============ generic building blocks ============ */
+  .lead-h2{font-size:clamp(28px,4.4vw,44px);font-weight:800;letter-spacing:-.02em;margin-bottom:8px}
+  .kicker{color:var(--ink-dim);max-width:58ch;margin-top:0}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+  @media(max-width:760px){.grid2,.grid3{grid-template-columns:1fr}}
+
+  .card{
+    background:var(--card);border:1px solid var(--hair-2);border-radius:8px;padding:22px 22px;
+    box-shadow:0 1px 0 #fff inset;
+  }
+  .card h3{font-size:19px;font-weight:700;margin-bottom:8px;letter-spacing:-.01em}
+  .card p{font-size:15.5px;color:var(--ink-2);margin:0}
+
+  /* verdict / findings ledger */
+  .ledger{border:1px solid var(--hair-2);border-radius:8px;overflow:hidden;background:var(--card)}
+  .ledger .row{display:grid;grid-template-columns:132px 1fr;gap:0;border-top:1px solid var(--hair)}
+  .ledger .row:first-child{border-top:0}
+  .ledger .lbl{
+    padding:16px 18px;font-family:var(--f-mono);font-size:11.5px;font-weight:600;
+    letter-spacing:.1em;text-transform:uppercase;color:var(--ink-dim);
+    border-right:1px solid var(--hair);background:var(--card-2);
+  }
+  .ledger .body{padding:16px 20px}
+  .ledger .body p{margin:0;font-size:15.5px;color:var(--ink-2)}
+  .ledger .body p+p{margin-top:8px}
+  .v-bad{color:var(--signal-ink);font-weight:600}
+  .v-warn{color:var(--amber);font-weight:600}
+  .v-ok{color:var(--good);font-weight:600}
+  code,.mono{font-family:var(--f-mono);font-size:.88em;background:var(--paper-2);
+    padding:1px 5px;border-radius:4px;border:1px solid var(--hair)}
+
+  .callout{border-left:3px solid var(--signal);background:var(--stamp-bg);
+    padding:16px 20px;border-radius:0 6px 6px 0;margin:22px 0}
+  .callout p{margin:0;font-size:15.5px;color:var(--ink-2)}
+  .callout b{color:var(--ink)}
+
+  /* two-doors sign-in mock */
+  .doors{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:26px}
+  @media(max-width:760px){.doors{grid-template-columns:1fr}}
+  .door{background:var(--card);border:1px solid var(--hair-2);border-radius:10px;padding:24px;
+    display:flex;flex-direction:column;gap:14px;box-shadow:0 1px 0 #fff inset}
+  .door .role{font-family:var(--f-mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-dim)}
+  .door h3{font-size:22px;font-weight:800;letter-spacing:-.01em}
+  .door .field{background:var(--paper);border:1px solid var(--hair-2);border-radius:6px;
+    padding:11px 13px;font-family:var(--f-body);font-size:15px;color:var(--ink-dim);display:flex;align-items:center;gap:9px}
+  .door .field .dot{width:7px;height:7px;border-radius:50%;background:var(--teal)}
+  .door .btn{margin-top:2px;background:var(--ink);color:var(--card);border:0;border-radius:6px;
+    padding:12px 16px;font-family:var(--f-body);font-weight:600;font-size:15px;text-align:center;cursor:default}
+  .door .btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--ink)}
+  .door .note{font-size:13.5px;color:var(--ink-dim);margin:0}
+  .door.machine{background:var(--card-2)}
+  .door.machine .btn{background:var(--teal)}
+
+  /* SVG panel figure */
+  .figure{background:var(--card);border:1px solid var(--hair-2);border-radius:10px;
+    padding:24px;margin-top:8px;box-shadow:0 1px 0 #fff inset;overflow-x:auto}
+  .figure figcaption{font-family:var(--f-mono);font-size:12px;color:var(--ink-dim);
+    letter-spacing:.06em;margin-top:14px;text-align:center}
+  .figure svg{display:block;margin:0 auto;max-width:100%;height:auto}
+
+  .maplist{list-style:none;padding:0;margin:20px 0 0;display:grid;gap:0;
+    border:1px solid var(--hair-2);border-radius:8px;overflow:hidden;background:var(--card)}
+  .maplist li{display:grid;grid-template-columns:190px 1fr;gap:0;border-top:1px solid var(--hair);align-items:baseline}
+  .maplist li:first-child{border-top:0}
+  .maplist .term{padding:13px 18px;background:var(--card-2);border-right:1px solid var(--hair);
+    font-weight:600;font-size:15px}
+  .maplist .term small{display:block;font-family:var(--f-mono);font-size:11px;color:var(--ink-dim);
+    font-weight:400;letter-spacing:.02em;margin-top:2px}
+  .maplist .def{padding:13px 20px;font-size:15px;color:var(--ink-2)}
+
+  .why{background:var(--ink);color:#e9e8e2;border-radius:12px;padding:36px 34px;margin-top:8px}
+  .why h2{color:#fff;font-size:clamp(24px,3.6vw,34px);font-weight:800;letter-spacing:-.02em}
+  .why p{color:#c9c8c0;max-width:64ch}
+  .why .big{font-family:var(--f-display);font-weight:900;font-size:clamp(20px,3vw,26px);
+    color:#fff;letter-spacing:-.01em;line-height:1.15;max-width:26ch}
+  .why .split{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:22px}
+  @media(max-width:680px){.why .split{grid-template-columns:1fr}}
+  .why .col .tag{font-family:var(--f-mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#8f9088}
+  .why .col.f .tag{color:var(--signal)}
+  .why hr{border:0;border-top:1px solid #34352f;margin:10px 0 0}
+
+  .principle{display:flex;gap:16px;padding:18px 0;border-top:1px solid var(--hair)}
+  .principle:first-child{border-top:0}
+  .principle .n{font-family:var(--f-mono);font-size:13px;font-weight:600;color:var(--signal);
+    min-width:34px;padding-top:2px}
+  .principle h3{font-size:18px;font-weight:700;margin-bottom:4px}
+  .principle p{font-size:15.5px;color:var(--ink-2);margin:0}
+
+  footer{padding:44px 0 60px;color:var(--ink-dim);font-family:var(--f-mono);font-size:12.5px;letter-spacing:.04em}
+  footer .subrule{border-bottom:0;border-top:1px solid var(--hair);margin-top:20px;padding-top:16px}
+
+  .needle{transform-box:fill-box;transform-origin:center bottom;animation:sweep 1.6s cubic-bezier(.2,.8,.2,1) both}
+  @keyframes sweep{0%{transform:rotate(-52deg)}60%{transform:rotate(6deg)}100%{transform:rotate(-14deg)}}
+  @media(prefers-reduced-motion:reduce){.needle{animation:none;transform:rotate(-14deg)}}
+</style>
+
+<div class="wrap">
+
+  <!-- ============ MASTHEAD ============ -->
+  <header class="masthead">
+    <div class="nameplate">
+      <div class="brand">free<b>router</b> · metering &amp; supply</div>
+      <div class="meta">UX REVIEW №1 · DESIGN DIRECTION · 2026-08-28</div>
+    </div>
+    <div class="subrule">
+      <span>Prepared for the operator</span>
+      <span>Oracle: OpenRouter</span>
+      <span>Reading: sign-in · tenancy · house style</span>
+    </div>
+
+    <div class="hero">
+      <span class="stamp">Proposed direction — "Meter"</span>
+      <div class="heroband">
+        <div>
+          <h1>Inference is a metered utility.<br><span class="thin">freerouter is the meter.</span></h1>
+          <p class="lede">A review of the sign-in and marketplace UX, an honest read of the "AI-app" smell, and a design direction built from what this product <b>actually is</b> — not from the template every gateway ships.</p>
+        </div>
+        <div class="meterface" aria-hidden="true">
+          <div class="cap"><span>Main line · this wallet</span><span>µUSD</span></div>
+          <div class="readout">128.40<span class="u">/ 250.00 credit</span></div>
+          <svg viewBox="0 0 240 96" width="100%" height="96" role="img" aria-label="meter dial">
+            <path d="M20 88 A100 100 0 0 1 220 88" fill="none" stroke="#c8c7bd" stroke-width="2"/>
+            <path d="M20 88 A100 100 0 0 1 120 8" fill="none" stroke="#28505a" stroke-width="4"/>
+            <g class="needle"><line x1="120" y1="88" x2="120" y2="26" stroke="#cc3a26" stroke-width="3" stroke-linecap="round"/></g>
+            <circle cx="120" cy="88" r="6" fill="#191a1d"/>
+          </svg>
+          <div class="dialrow">
+            <span class="tick on"></span><span class="tick on"></span><span class="tick on"></span>
+            <span class="tick on"></span><span class="tick on"></span><span class="tick hot"></span>
+            <span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ============ 1. THE READ ============ -->
+  <section id="review">
+    <span class="eyebrow">01 — The read</span>
+    <h2 class="lead-h2">The smell is real. It's just a <em>polished</em> template.</h2>
+    <p class="kicker">The current build isn't lorem-and-emoji slop — it's a hand-written design system with restraint. That's the problem. It's a <b>higher-fidelity version of the exact house style</b> every AI-built dev tool ships in 2026.</p>
+
+    <div class="ledger" style="margin-top:26px">
+      <div class="row">
+        <div class="lbl">What's there</div>
+        <div class="body">
+          <p>Near-black <code>#0a0b0e</code> ground · one neon accent (electric emerald <code>#12e29a</code>) · JetBrains&nbsp;Mono for every number · glass blurred sticky topbar · a gradient-clipped hero word · a three-feature marketing triplet.</p>
+        </div>
+      </div>
+      <div class="row">
+        <div class="lbl">Verdict</div>
+        <div class="body">
+          <p><span class="v-warn">Competent, anonymous.</span> Dark + single-neon + mono-numerals + glass + gradient-word <em>is</em> the Linear/Vercel/Claude-tool uniform. Swap the logo and it's any of a hundred infra SaaS pages. Nothing here says <em>marketplace</em>, nothing says <em>metering</em>, nothing says <em>freerouter</em>.</p>
+        </div>
+      </div>
+      <div class="row">
+        <div class="lbl">Structure</div>
+        <div class="body">
+          <p>One 3,750-line <code>App.tsx</code> holding every screen; a real <code>styles.css</code> design system with a runtime-brandable accent. Bones are fine. The <b>identity</b> is borrowed.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 2. THE SIGN-IN ============ -->
+  <section id="signin">
+    <span class="eyebrow">02 — The front door</span>
+    <h2 class="lead-h2">One field, and it's a raw secret.</h2>
+    <p class="kicker">Sign-in is a single password input: paste <code>forge-sk-…</code> and the key resolves to your tenant on every request. Is that sane? <b>Half of it is.</b></p>
+
+    <div class="grid2" style="margin-top:26px">
+      <div class="card">
+        <h3 style="color:var(--good)">Right instinct</h3>
+        <p>The key <em>is</em> the identity — stateless, no server session, resolves to a tenant node through the metering seam. For a <b>machine</b> — an app calling the OpenAI-compatible endpoint — that's exactly correct and matches the oracle.</p>
+      </div>
+      <div class="card">
+        <h3 style="color:var(--signal-ink)">Wrong door</h3>
+        <p>As the <b>human</b> front door it inverts OpenRouter: there you log in (email/OAuth), <em>then</em> keys are a developer artifact you manage. Here the developer credential is the lobby. Pasting a raw secret to "log in" trains phishing muscle, and the key lives in a <code>useRef</code> — one refresh and it's gone. No recovery, no session.</p>
+      </div>
+    </div>
+
+    <div class="callout">
+      <p><b>The confusion is category, not polish.</b> An API key is a <em>machine</em> credential. A marketplace has humans (top up a wallet, manage resold sub-tenants, mint keys) <em>and</em> machines (call the API). One paste field serves neither. Split the door.</p>
+    </div>
+
+    <span class="eyebrow" style="margin-top:10px">Proposed — two doors, one meter</span>
+    <div class="doors">
+      <div class="door">
+        <div class="role">Humans · the wallet</div>
+        <h3>Open your wallet</h3>
+        <div class="field"><span class="dot"></span> you@company.com</div>
+        <div class="field"><span class="dot"></span> Passkey · or email link</div>
+        <div class="btn">Continue to your meter</div>
+        <p class="note">A recoverable session. Top up, watch the dial, manage the sub-tenants drawing on your line, mint keys. You never paste a secret to get in.</p>
+      </div>
+      <div class="door machine">
+        <div class="role">Machines · the key</div>
+        <h3>Connect an app</h3>
+        <div class="field mono"><span class="dot" style="background:var(--signal)"></span> free-sk-••••••••••••••••</div>
+        <div class="btn">Copy key · shown once</div>
+        <div class="btn ghost">Test a request</div>
+        <p class="note">Minted inside the wallet, pasted into <em>your</em> code — not into freerouter's login. Scoped, revocable, with its own budget and rate fuse.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 3. TENANCY ============ -->
+  <section id="tenancy">
+    <span class="eyebrow">03 — How tenancy actually works</span>
+    <h2 class="lead-h2">A panel of sub-meters on one main line.</h2>
+    <p class="kicker">The metering library is a tree of accounts. Money doesn't sit on every node — it collapses <em>upward</em> to the nearest ancestor that holds a wallet (the <b>billing terminus</b>). Every request walks up the tree and debits that one balance. That maps, almost part-for-part, onto a breaker panel.</p>
+
+    <figure class="figure">
+      <svg viewBox="0 0 720 340" width="720" role="img" aria-label="Tenant tree drawn as a breaker panel: one main breaker with two branch sub-meters, one nested further.">
+        <defs>
+          <marker id="arw" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+            <path d="M0 0 L7 4 L0 8 Z" fill="#28505a"/>
+          </marker>
+        </defs>
+        <!-- MAIN -->
+        <rect x="270" y="16" width="180" height="72" rx="8" fill="#f2f1ec" stroke="#191a1d" stroke-width="2"/>
+        <text x="360" y="40" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" letter-spacing="1.5" fill="#6a6c65">BILLING TERMINUS · A</text>
+        <text x="360" y="60" text-anchor="middle" font-family="Archivo, sans-serif" font-weight="800" font-size="18" fill="#191a1d">Main breaker</text>
+        <text x="360" y="79" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="12" fill="#a82c1a">the only wallet · 250.00</text>
+
+        <!-- bus -->
+        <line x1="360" y1="88" x2="360" y2="118" stroke="#28505a" stroke-width="3"/>
+        <line x1="180" y1="118" x2="540" y2="118" stroke="#28505a" stroke-width="3"/>
+
+        <!-- BRANCH B -->
+        <line x1="180" y1="118" x2="180" y2="150" stroke="#28505a" stroke-width="3" marker-end="url(#arw)"/>
+        <rect x="96" y="152" width="168" height="86" rx="8" fill="#ecebe4" stroke="#b6b5a9" stroke-width="1.5"/>
+        <text x="180" y="176" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10.5" letter-spacing="1.3" fill="#6a6c65">SUB-METER · B</text>
+        <text x="180" y="196" text-anchor="middle" font-family="Archivo, sans-serif" font-weight="700" font-size="16" fill="#191a1d">Your customer</text>
+        <text x="180" y="214" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="#28505a">breaker: floor −40.00</text>
+        <text x="180" y="230" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="#6a6c65">no wallet · draws on A</text>
+
+        <!-- BRANCH D (leaf on bus) -->
+        <line x1="540" y1="118" x2="540" y2="150" stroke="#28505a" stroke-width="3" marker-end="url(#arw)"/>
+        <rect x="456" y="152" width="168" height="86" rx="8" fill="#ecebe4" stroke="#b6b5a9" stroke-width="1.5"/>
+        <text x="540" y="176" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10.5" letter-spacing="1.3" fill="#6a6c65">SUB-METER · D</text>
+        <text x="540" y="196" text-anchor="middle" font-family="Archivo, sans-serif" font-weight="700" font-size="16" fill="#191a1d">Your own app</text>
+        <text x="540" y="214" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="#b7791f">fuse: 600 rpm</text>
+        <text x="540" y="230" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="#6a6c65">key budget: 20/day</text>
+
+        <!-- NESTED C under B -->
+        <line x1="180" y1="238" x2="180" y2="268" stroke="#28505a" stroke-width="3" marker-end="url(#arw)"/>
+        <rect x="96" y="270" width="168" height="60" rx="8" fill="#f2f1ec" stroke="#b6b5a9" stroke-width="1.5" stroke-dasharray="2 3"/>
+        <text x="180" y="292" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10.5" letter-spacing="1.3" fill="#6a6c65">LEAF · C</text>
+        <text x="180" y="310" text-anchor="middle" font-family="Archivo, sans-serif" font-weight="700" font-size="15" fill="#191a1d">Their customer</text>
+        <text x="180" y="325" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10.5" fill="#a82c1a">spend flows all the way up to A ↑</text>
+
+        <!-- flow-up label -->
+        <text x="600" y="300" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="#6a6c65">resale</text>
+        <text x="600" y="316" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="#6a6c65">recurses ∞</text>
+      </svg>
+      <figcaption>A → B → C, plus D. Only A holds funds. C's request walks C→B→A and debits A. Each node clips its own draw.</figcaption>
+    </figure>
+
+    <ul class="maplist">
+      <li><span class="term">Main breaker + wallet<small>BillingProvider ≠ nil · balance</small></span><span class="def">The billing terminus — the nearest ancestor-or-self that actually holds credit. It's the only node with a balance.</span></li>
+      <li><span class="term">Breaker rating<small>SpendingFloor · CreditLimit</small></span><span class="def">How deep a node may draw before it trips — prepaid (floor 0) or a tab down to a negative floor. The clamp on a resold sub-tenant.</span></li>
+      <li><span class="term">Sub-meter<small>per-key daily / monthly USD</small></span><span class="def">A spend cap on an individual key, independent of the wallet. This is how you meter "how much this app spent today."</span></li>
+      <li><span class="term">Fuse<small>RPM / TPM</small></span><span class="def">A rate trip checked before any ledger touch — bursts blow the fuse without touching the wallet.</span></li>
+      <li><span class="term">House wiring<small>BYOK, walked up the tree</small></span><span class="def">Provider credentials: operator-held at the root by default; a node can bring its own. Nearest key wins. Write-only — the UI can name a vendor, never reveal the secret.</span></li>
+    </ul>
+
+    <div class="callout">
+      <p><b>Three real limits the UX must not lie about</b> (straight from the code): a child has <em>no wallet of its own</em> — its "balance" is a view of the terminus, so "how much has customer C left?" is answerable only via key budgets + usage, never a sub-balance. A per-request floor is read from the <em>immediate</em> requesting node only, so reseller B can't cap C unless C carries its own floor. And BYOK is <em>write-only</em> — an integrations screen shows vendor names, never a stored secret.</p>
+    </div>
+  </section>
+
+  <!-- ============ 4. WHY ANYONE CARES ============ -->
+  <section id="why">
+    <span class="eyebrow">04 — Why anyone cares</span>
+    <div class="why">
+      <div class="tag" style="font-family:var(--f-mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#8f9088">The moat</div>
+      <h2 style="margin-top:10px">OpenRouter is one wallet at the root, and it takes the tax.</h2>
+      <p style="margin-top:12px">There is a single meter at the center, and everyone downstream is a line item on it. You can't resell without becoming a reseller <em>of</em> them.</p>
+      <div class="split">
+        <div class="col">
+          <div class="tag">The oracle</div>
+          <hr>
+          <p class="big" style="margin-top:14px">One meter. One wallet. One operator collects the spread. No center to remove.</p>
+        </div>
+        <div class="col f">
+          <div class="tag">freerouter</div>
+          <hr>
+          <p class="big" style="margin-top:14px">The tree nests forever, so resale <em>recurses</em>: your customer, their customer, theirs — each a metered sub-wallet on the line above. And it's hoistable: anyone can stand up their own root. There is no center to acquire.</p>
+        </div>
+      </div>
+      <p style="margin-top:24px">That is the one thing the UX should make you <em>feel</em> the moment you sign in — and the one thing the current dark-neon dashboard hides behind a generic model grid. Show the panel. Let people see their line, and the sub-meters drawing on it.</p>
+    </div>
+  </section>
+
+  <!-- ============ 5. THE DIRECTION ============ -->
+  <section id="direction">
+    <span class="eyebrow">05 — The direction: "Meter"</span>
+    <h2 class="lead-h2">Build the identity from the meter, not the template.</h2>
+    <p class="kicker">freerouter is, precisely, a metering company wearing a marketplace. So dress it as an instrument, not another dark SaaS dashboard. This page is the proof: same information, opposite smell.</p>
+
+    <div class="grid3" style="margin-top:26px">
+      <div class="card">
+        <h3>Palette</h3>
+        <p>Cool drafting-paper ground, true ink, a single <span style="color:var(--signal-ink);font-weight:600">signal-red needle</span> and an <span style="color:var(--teal);font-weight:600">ink-teal wire</span>. Escapes dark-neon <em>and</em> the cream-serif-terracotta cliché. Light-committed on purpose.</p>
+      </div>
+      <div class="card">
+        <h3>Type</h3>
+        <p><span style="font-family:var(--f-display);font-weight:800">Archivo</span> as a stamped nameplate, <span style="font-family:var(--f-body)">Instrument&nbsp;Sans</span> for reading, <span style="font-family:var(--f-mono)">IBM&nbsp;Plex&nbsp;Mono</span> for readouts. Numbers are tabular, always — they're meter readings.</p>
+      </div>
+      <div class="card">
+        <h3>The signature</h3>
+        <p>The tenant panel is the hero component, not a hidden settings tab. Your main line, the sub-meters drawing on it, the breaker ratings — the moat rendered as the home screen.</p>
+      </div>
+    </div>
+
+    <div style="margin-top:34px">
+      <div class="principle"><div class="n">P1</div><div><h3>Lead with the reading, not a hero blob.</h3><p>The dashboard opens on your meter face — balance, credit line, the dial — the way a statement opens on a number. State encoded in form: a needle in the red reads before any label does.</p></div></div>
+      <div class="principle"><div class="n">P2</div><div><h3>Every screen is a document, not a card farm.</h3><p>Mastheads, hairline rules, statement columns, rubber-stamp status. Dense and confident — a financial instrument you trust, not a dashboard you skim.</p></div></div>
+      <div class="principle"><div class="n">P3</div><div><h3>Make nesting visible and physical.</h3><p>The panel diagram is a real, drillable component. Resellers see their sub-meters; a leaf sees its one line up to the terminus. Nobody has to read the docs to understand the moat.</p></div></div>
+      <div class="principle"><div class="n">P4</div><div><h3>Split human from machine everywhere.</h3><p>Wallet (session, recoverable) and key (minted, scoped, shown once) are different objects with different affordances — starting at the front door.</p></div></div>
+      <div class="principle"><div class="n">P5</div><div><h3>One accent, spent carefully.</h3><p>Red is the needle and the stamp — alert, emphasis, the trip. Teal is the live wire — lineage, flow, "on." Everything else is ink on paper. Boldness in one place; quiet around it.</p></div></div>
+    </div>
+  </section>
+
+  <footer class="wrap" style="padding-left:0;padding-right:0">
+    <p style="max-width:none">Next: this is a direction, not a merge. It touches product identity — an operator call. If it reads right, the move is a design-token pass on <code>styles.css</code> (palette + type roles), a split sign-in, and promoting the tenant panel to the home screen — sequenced as rd outcomes, oracle-checked against OpenRouter as always.</p>
+    <div class="subrule">
+      <span>freerouter · UX review №1</span>
+      <span>Direction: Meter</span>
+      <span>2026-08-28</span>
+    </div>
+  </footer>
+
+</div>

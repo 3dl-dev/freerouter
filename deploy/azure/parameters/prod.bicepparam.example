@@ -1,0 +1,6 @@
+// Example parameters for a freerouter FC1 deployment.
+// Copy to prod.bicepparam and fill in before a live (operator-reserved) deploy.
+using '../main.bicep'
+
+param instanceName = 'prod'
+param logLevel = 'info'

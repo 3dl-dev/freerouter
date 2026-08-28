@@ -1,0 +1,30 @@
+node_modules/
+.env
+*.log
+dist/
+__pycache__/
+.DS_Store
+
+# conductor worktree peers (isolated, never committed to main)
+.claude/worktrees/
+
+# build artifacts
+/bin/
+/freerouter
+/e2egateway
+/freerouter-flex-deploy.zip
+deploy/azure/parameters/*.bicepparam
+
+# local durable meter file (SQLite default backend)
+/freerouter-meter.db
+/freerouter-meter.db-*
+
+# playwright browser-e2e outputs (web/)
+web/test-results/
+web/playwright-report/
+web/blob-report/
+web/.playwright/
+
+# Internal operational data — never in the OSS core
+.ready/
+.telemetry/

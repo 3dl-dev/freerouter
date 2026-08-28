@@ -1,0 +1,798 @@
+/*
+ * freerouter web — visual identity & design system ("Meter" direction, freerouter-e7e).
+ *
+ * THE METER: freerouter is a metering company wearing a marketplace, so it's dressed as an
+ * instrument, not another dark-neon SaaS dashboard. LIGHT-FIRST on cool drafting paper is the
+ * signature (bare :root); a graphite "instrument panel" variant serves prefers-color-scheme: dark.
+ * Two accents, spent carefully: an ink-TEAL is the live wire (primary actions, active nav, focus,
+ * lineage) and carries `--fr-accent`; a signal-RED (`--fr-signal`) is the needle and the stamp —
+ * alert, emphasis, the trip. Everything else is ink on paper. A stamped-nameplate display face
+ * (Archivo) heads sections; monospace (IBM Plex Mono) is the readout face for identifiers /
+ * prices / token counts — they are meter readings, so keep them tabular.
+ *
+ * OVERLAY CONTRACT (do not break): the operator branding overlay sets ONLY `--fr-accent`
+ * (web/src/api.ts Branding → documentElement inline style). Every accent-derived shade below is
+ * computed from `--fr-accent` with color-mix(), so an overlaid accent recolors the whole UI with
+ * no code change. Never hard-code the accent value where a tint is wanted. `--fr-signal` is a
+ * fixed semantic (needle/danger) and is deliberately NOT overlay-driven.
+ */
+
+:root {
+  /* ── Meter paper (light signature, default) ─────────────────────────────── */
+  --fr-bg: #e4e4de;
+  --fr-bg-grid: rgba(25, 26, 29, 0.05);
+  --fr-surface: #f2f1ec;
+  --fr-surface-2: #ecebe4;
+  --fr-surface-3: #e2e1d8;
+  --fr-border: #cbcabf;
+  --fr-border-strong: #b6b5a9;
+  --fr-text: #191a1d;
+  --fr-text-dim: #63645d;
+  --fr-text-faint: #918f84;
+
+  /* Live wire — ink-teal. Overridable at runtime by the branding overlay. */
+  --fr-accent: #28505a;
+  --fr-accent-contrast: #f4f3ee;
+  /* Needle / stamp — signal red. Fixed semantic, NOT overlay-driven. */
+  --fr-signal: #cc3a26;
+
+  --fr-ok: #3f6b3a;
+  --fr-danger: #cc3a26;
+  --fr-warn: #b7791f;
+
+  /* Accent-derived shades — all follow an overlaid --fr-accent automatically. */
+  --fr-accent-soft: color-mix(in srgb, var(--fr-accent) 12%, transparent);
+  --fr-accent-softer: color-mix(in srgb, var(--fr-accent) 7%, transparent);
+  --fr-accent-line: color-mix(in srgb, var(--fr-accent) 34%, transparent);
+  --fr-accent-ring: color-mix(in srgb, var(--fr-accent) 40%, transparent);
+  --fr-accent-glow: color-mix(in srgb, var(--fr-accent) 18%, transparent);
+  --fr-accent-text: color-mix(in srgb, var(--fr-accent) 82%, var(--fr-text));
+
+  --fr-radius: 12px;
+  --fr-radius-lg: 16px;
+  --fr-radius-sm: 8px;
+  --fr-gap: 1rem;
+  --fr-gap-sm: 0.5rem;
+  --fr-gap-lg: 2rem;
+
+  /* Stamped-nameplate display / humanist body / meter-readout mono. */
+  --fr-display: "Archivo", "Arial Narrow", system-ui, sans-serif;
+  --fr-font: "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --fr-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+
+  --fr-shadow: 0 1px 2px rgba(30, 28, 20, 0.05), 0 10px 30px -14px rgba(30, 28, 20, 0.22);
+  --fr-shadow-sm: 0 1px 2px rgba(30, 28, 20, 0.07);
+  --fr-shadow-lg: 0 24px 60px -20px rgba(30, 28, 20, 0.28);
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    /* ── Graphite instrument panel (dark variant) — same meter, LED reading ─ */
+    --fr-bg: #16171a;
+    --fr-bg-grid: rgba(255, 255, 255, 0.025);
+    --fr-surface: #1d1f23;
+    --fr-surface-2: #24262b;
+    --fr-surface-3: #2c2f35;
+    --fr-border: #33353b;
+    --fr-border-strong: #45474e;
+    --fr-text: #eceae2;
+    --fr-text-dim: #9a988e;
+    --fr-text-faint: #6b6a62;
+
+    --fr-accent: #4d8b98;
+    --fr-accent-contrast: #0e1113;
+    --fr-signal: #e4593f;
+    --fr-ok: #6aa267;
+    --fr-danger: #e4593f;
+    --fr-warn: #d09a3f;
+
+    --fr-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 30px -14px rgba(0, 0, 0, 0.5);
+    --fr-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --fr-shadow-lg: 0 24px 60px -18px rgba(0, 0, 0, 0.6);
+
+    color-scheme: dark;
+  }
+}
+
+/* Explicit toggle wins in both directions (future-proof; app has no toggle today). */
+:root[data-theme="dark"] {
+  --fr-bg: #16171a;
+  --fr-bg-grid: rgba(255, 255, 255, 0.025);
+  --fr-surface: #1d1f23;
+  --fr-surface-2: #24262b;
+  --fr-surface-3: #2c2f35;
+  --fr-border: #33353b;
+  --fr-border-strong: #45474e;
+  --fr-text: #eceae2;
+  --fr-text-dim: #9a988e;
+  --fr-text-faint: #6b6a62;
+  --fr-accent: #4d8b98;
+  --fr-accent-contrast: #0e1113;
+  --fr-signal: #e4593f;
+  --fr-ok: #6aa267;
+  --fr-danger: #e4593f;
+  --fr-warn: #d09a3f;
+  --fr-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 30px -14px rgba(0, 0, 0, 0.5);
+  --fr-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --fr-shadow-lg: 0 24px 60px -18px rgba(0, 0, 0, 0.6);
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--fr-bg);
+  color: var(--fr-text);
+  font-family: var(--fr-font);
+  line-height: 1.55;
+  font-size: 15px;
+  letter-spacing: -0.006em;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  /* Drafting-paper hairline grid + a barely-there teal wash where the line runs live. */
+  background-image:
+    radial-gradient(900px 500px at 12% -6%, var(--fr-accent-softer), transparent 70%),
+    linear-gradient(var(--fr-bg-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--fr-bg-grid) 1px, transparent 1px);
+  background-size: 100% 100%, 28px 28px, 28px 28px;
+  background-attachment: fixed;
+  min-height: 100vh;
+}
+
+::selection {
+  background: var(--fr-accent-soft);
+}
+
+code, pre, .fr-mono {
+  font-family: var(--fr-mono);
+  font-feature-settings: "zero" 1;
+  font-variant-numeric: tabular-nums;
+}
+
+a {
+  color: var(--fr-accent-text);
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+}
+
+/* ── App shell ──────────────────────────────────────────────────────────── */
+.fr-app {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 0 1.25rem 4rem;
+}
+
+.fr-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.85rem 0;
+  margin-bottom: 0.25rem;
+  border-bottom: 1px solid var(--fr-border);
+  background: color-mix(in srgb, var(--fr-bg) 82%, transparent);
+  backdrop-filter: saturate(160%) blur(14px);
+  -webkit-backdrop-filter: saturate(160%) blur(14px);
+}
+
+.fr-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-weight: 800;
+  font-size: 1.12rem;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  background: none;
+  border: 0;
+  color: var(--fr-text);
+  cursor: pointer;
+  padding: 0;
+  font-family: var(--fr-display);
+}
+/* Logomark: a meter glyph — a teal square with a hairline needle. No glow (this is paper). */
+.fr-brand::before {
+  content: "";
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  background:
+    linear-gradient(var(--fr-signal), var(--fr-signal)) no-repeat 50% 3px / 2px 9px,
+    var(--fr-accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fr-text) 22%, transparent);
+  flex: none;
+}
+.fr-brand img {
+  height: 1.4rem;
+  width: auto;
+  display: block;
+}
+
+.fr-spacer {
+  margin-left: auto;
+}
+
+/* ── Primary tab nav ────────────────────────────────────────────────────── */
+.fr-nav {
+  display: flex;
+  gap: 0.15rem;
+  margin: 1rem 0 1.75rem;
+  flex-wrap: wrap;
+  padding: 0.25rem;
+  background: var(--fr-surface);
+  border: 1px solid var(--fr-border);
+  border-radius: var(--fr-radius);
+  box-shadow: var(--fr-shadow-sm);
+  width: fit-content;
+  max-width: 100%;
+}
+
+.fr-tab {
+  position: relative;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--fr-text-dim);
+  padding: 0.42rem 0.85rem;
+  border-radius: var(--fr-radius-sm);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 500;
+  transition: color 0.15s ease, background 0.15s ease;
+  white-space: nowrap;
+}
+
+.fr-tab:hover {
+  background: var(--fr-surface-2);
+  color: var(--fr-text);
+}
+
+.fr-tab[aria-current="page"] {
+  background: var(--fr-surface-3);
+  color: var(--fr-text);
+  font-weight: 600;
+}
+.fr-tab[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  left: 0.85rem;
+  right: 0.85rem;
+  bottom: 3px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--fr-accent);
+}
+
+/* ── Cards ──────────────────────────────────────────────────────────────── */
+.fr-card {
+  position: relative;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--fr-surface) 100%, white 1.5%), var(--fr-surface));
+  border: 1px solid var(--fr-border);
+  border-radius: var(--fr-radius);
+  box-shadow: var(--fr-shadow);
+  padding: 1.5rem;
+}
+
+.fr-card + .fr-card {
+  margin-top: var(--fr-gap);
+}
+
+.fr-h2 {
+  margin: 0 0 var(--fr-gap-sm);
+  font-family: var(--fr-display);
+  font-size: 1.1rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.fr-dim {
+  color: var(--fr-text-dim);
+}
+
+.fr-eyebrow {
+  font-family: var(--fr-mono);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: var(--fr-accent-text);
+  font-weight: 600;
+}
+
+/* ── Inputs / selects ───────────────────────────────────────────────────── */
+.fr-input {
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--fr-border-strong);
+  border-radius: var(--fr-radius-sm);
+  background: var(--fr-surface-2);
+  color: var(--fr-text);
+  font-family: var(--fr-mono);
+  font-size: 0.88rem;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+.fr-input::placeholder {
+  color: var(--fr-text-faint);
+}
+.fr-input:hover {
+  border-color: color-mix(in srgb, var(--fr-border-strong) 60%, var(--fr-accent));
+}
+.fr-input:focus,
+.fr-input:focus-visible {
+  outline: none;
+  border-color: var(--fr-accent);
+  box-shadow: 0 0 0 3px var(--fr-accent-ring);
+  background: var(--fr-surface);
+}
+select.fr-input {
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--fr-text-dim) 50%),
+    linear-gradient(135deg, var(--fr-text-dim) 50%, transparent 50%);
+  background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 2rem;
+}
+
+/* ── Buttons ────────────────────────────────────────────────────────────── */
+.fr-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border: 1px solid transparent;
+  border-radius: var(--fr-radius-sm);
+  background: var(--fr-accent);
+  color: var(--fr-accent-contrast);
+  padding: 0.55rem 1.05rem;
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: transform 0.06s ease, box-shadow 0.15s ease, background 0.15s ease, opacity 0.15s ease;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.14) inset, 0 6px 18px var(--fr-accent-glow);
+}
+.fr-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fr-accent) 88%, white);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.18) inset, 0 8px 24px var(--fr-accent-glow);
+}
+.fr-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.fr-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--fr-accent-ring);
+}
+.fr-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.fr-btn-ghost {
+  background: var(--fr-surface-2);
+  color: var(--fr-text);
+  border: 1px solid var(--fr-border-strong);
+  box-shadow: none;
+}
+.fr-btn-ghost:hover:not(:disabled) {
+  background: var(--fr-surface-3);
+  border-color: var(--fr-accent-line);
+  box-shadow: none;
+}
+
+/* ── Badges / pills ─────────────────────────────────────────────────────── */
+.fr-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.24rem 0.6rem;
+  border-radius: 999px;
+  background: var(--fr-surface-2);
+  border: 1px solid var(--fr-border);
+  color: var(--fr-text-dim);
+  font-size: 0.78rem;
+  font-family: var(--fr-mono);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+a.fr-badge:hover {
+  border-color: var(--fr-accent-line);
+  color: var(--fr-text);
+  text-decoration: none;
+}
+.fr-badge-accent {
+  background: var(--fr-accent-soft);
+  border-color: var(--fr-accent-line);
+  color: var(--fr-accent-text);
+}
+
+.fr-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--fr-text-faint);
+  flex: none;
+}
+.fr-dot-ok {
+  background: var(--fr-ok);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--fr-ok) 70%, transparent);
+}
+.fr-dot-bad {
+  background: var(--fr-danger);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--fr-danger) 60%, transparent);
+}
+
+.fr-error {
+  color: var(--fr-danger);
+  font-size: 0.88rem;
+}
+
+.fr-hr {
+  border: 0;
+  border-top: 1px solid var(--fr-border);
+  margin: var(--fr-gap) 0;
+}
+
+.fr-log {
+  font-family: var(--fr-mono);
+  font-size: 0.8rem;
+  line-height: 1.6;
+  background: var(--fr-bg);
+  border: 1px solid var(--fr-border);
+  border-radius: var(--fr-radius-sm);
+  padding: 0.85rem;
+  max-height: 240px;
+  overflow: auto;
+  margin: 0;
+  color: var(--fr-text-dim);
+}
+
+.fr-row {
+  display: flex;
+  gap: var(--fr-gap-sm);
+  align-items: center;
+}
+
+/* ── Hero / landing ─────────────────────────────────────────────────────── */
+.fr-hero {
+  text-align: center;
+  padding: 2.5rem 1rem 0.5rem;
+  max-width: 640px;
+  margin: 0 auto;
+}
+.fr-hero h1 {
+  font-family: var(--fr-display);
+  font-size: clamp(2.1rem, 4.4vw, 3.1rem);
+  line-height: 1;
+  letter-spacing: -0.03em;
+  margin: 0.9rem 0 0.6rem;
+  font-weight: 900;
+}
+/* The emphasis word is the needle — solid signal red, no gradient-clip. */
+.fr-hero h1 .fr-hl {
+  color: var(--fr-signal);
+}
+.fr-hero p {
+  color: var(--fr-text-dim);
+  font-size: 1.05rem;
+  margin: 0 auto;
+  max-width: 30rem;
+}
+.fr-hero-stats {
+  display: flex;
+  justify-content: center;
+  gap: 1.75rem;
+  flex-wrap: wrap;
+  margin-top: 1.5rem;
+  color: var(--fr-text-dim);
+  font-family: var(--fr-mono);
+  font-size: 0.82rem;
+}
+.fr-hero-stats b {
+  color: var(--fr-text);
+}
+
+/* ── Stat tiles ─────────────────────────────────────────────────────────── */
+.fr-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.75rem;
+}
+.fr-stat {
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--fr-border);
+  border-radius: var(--fr-radius-sm);
+  background: var(--fr-surface-2);
+}
+.fr-stat-label {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--fr-text-dim);
+  font-family: var(--fr-mono);
+}
+.fr-stat-value {
+  font-family: var(--fr-mono);
+  font-size: 1.35rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin-top: 0.25rem;
+}
+.fr-stat-value.fr-accent-num {
+  color: var(--fr-accent-text);
+}
+
+/* ── Chat playground ────────────────────────────────────────────────────── */
+.fr-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  max-height: 440px;
+  overflow-y: auto;
+  padding: 0.85rem;
+  border: 1px solid var(--fr-border);
+  border-radius: var(--fr-radius-sm);
+  background: var(--fr-bg);
+}
+
+.fr-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--fr-border);
+  background: var(--fr-surface);
+  max-width: 88%;
+}
+
+.fr-msg-user {
+  align-self: flex-end;
+  background: var(--fr-accent-soft);
+  border-color: var(--fr-accent-line);
+  color: var(--fr-text);
+}
+
+.fr-msg-assistant {
+  align-self: flex-start;
+  background: var(--fr-surface-2);
+}
+
+.fr-msg-role {
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--fr-text-dim);
+  font-family: var(--fr-mono);
+}
+
+.fr-msg-body {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 0.9rem;
+}
+
+.fr-compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--fr-gap);
+}
+
+.fr-compare-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fr-gap-sm);
+  min-width: 0;
+  padding: 0.85rem;
+  border: 1px solid var(--fr-border);
+  border-radius: var(--fr-radius-sm);
+  background: var(--fr-surface-2);
+}
+
+@media (max-width: 720px) {
+  .fr-compare {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ── Tables (provider comparison / rankings) ────────────────────────────── */
+.fr-table {
+  font-size: 0.86rem;
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.fr-table th {
+  font-weight: 600;
+  color: var(--fr-text-dim);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 0.55rem 0.6rem;
+  border-bottom: 1px solid var(--fr-border-strong);
+  white-space: nowrap;
+  text-align: left;
+  position: sticky;
+  top: 0;
+  background: var(--fr-surface);
+}
+
+.fr-table td {
+  padding: 0.55rem 0.6rem;
+  border-bottom: 1px solid var(--fr-border);
+}
+.fr-table td code,
+.fr-table td .fr-num {
+  font-family: var(--fr-mono);
+}
+
+.fr-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.fr-table tbody tr {
+  transition: background 0.12s ease;
+}
+.fr-table tbody tr:hover {
+  background: var(--fr-accent-softer);
+}
+
+/* Numeric emphasis for prices / token counts / ledger figures. */
+.fr-num {
+  font-family: var(--fr-mono);
+  letter-spacing: -0.01em;
+}
+.fr-num-accent {
+  color: var(--fr-accent-text);
+  font-weight: 600;
+}
+
+/* A labelled facet control: the small caption sits above its input/select. */
+.fr-facet {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--fr-text-dim);
+  font-family: var(--fr-mono);
+}
+
+.fr-subnav {
+  margin: 0 0 var(--fr-gap);
+}
+
+/* ── Catalog grid + model cards ─────────────────────────────────────────── */
+.fr-catalog-grid {
+  margin-top: 1.25rem;
+  display: grid;
+  gap: 0.85rem;
+  grid-template-columns: repeat(auto-fill, minmax(272px, 1fr));
+}
+
+.fr-model-card {
+  text-align: left;
+  cursor: pointer;
+  padding: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  border-radius: var(--fr-radius);
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+  overflow: hidden;
+}
+.fr-model-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--fr-accent), transparent 65%);
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+.fr-model-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--fr-accent-line);
+  box-shadow: var(--fr-shadow-lg);
+}
+.fr-model-card:hover::before {
+  opacity: 1;
+}
+.fr-model-card:focus-visible {
+  outline: none;
+  border-color: var(--fr-accent);
+  box-shadow: 0 0 0 3px var(--fr-accent-ring);
+}
+.fr-model-card__name {
+  font-weight: 650;
+  font-size: 0.98rem;
+  letter-spacing: -0.01em;
+}
+.fr-model-card__id {
+  font-size: 0.75rem;
+  color: var(--fr-text-dim);
+  font-family: var(--fr-mono);
+  word-break: break-all;
+}
+.fr-model-card__price {
+  align-self: flex-start;
+  margin-top: auto;
+}
+
+/* Inline comparison bars (dependency-free SVG). */
+.fr-bars {
+  display: block;
+  max-width: 100%;
+}
+.fr-bar-label {
+  font-size: 11px;
+  font-family: var(--fr-mono);
+  fill: var(--fr-text-dim);
+}
+.fr-bar-rect {
+  fill: var(--fr-accent);
+}
+.fr-bar-value {
+  font-size: 11px;
+  font-family: var(--fr-mono);
+  fill: var(--fr-text);
+}
+
+/* Empty / loading states. */
+.fr-empty {
+  text-align: center;
+  padding: 2.5rem 1rem;
+  color: var(--fr-text-dim);
+  border: 1px dashed var(--fr-border-strong);
+  border-radius: var(--fr-radius);
+  background: var(--fr-surface-2);
+}
+
+/* A subtle skeleton shimmer for loading rows. */
+@keyframes fr-shimmer {
+  0% { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+.fr-skeleton {
+  border-radius: var(--fr-radius-sm);
+  background: linear-gradient(90deg, var(--fr-surface-2) 25%, var(--fr-surface-3) 50%, var(--fr-surface-2) 75%);
+  background-size: 800px 100%;
+  animation: fr-shimmer 1.3s infinite linear;
+}
+
+/* Scrollbars — quiet, on-theme. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--fr-border-strong) transparent;
+}
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--fr-border-strong);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--fr-text-faint);
+  background-clip: content-box;
+}

@@ -1,0 +1,27 @@
+{
+  "name": "freerouter-web",
+  "private": true,
+  "version": "0.0.0-managed",
+  "type": "module",
+  "description": "freerouter marketplace web shell (static SPA). Version is managed by the release train, not this field.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "vite build && playwright test",
+    "test:e2e:install": "playwright install chromium"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.62.1",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5"
+  }
+}

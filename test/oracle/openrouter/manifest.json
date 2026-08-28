@@ -1,0 +1,82 @@
+{
+  "captured_at": "2026-08-22T15:20:36Z",
+  "source": "OpenRouter public API (openrouter.ai) — the parity oracle",
+  "note": "Captured PUBLIC (keyless) OpenRouter surface for freerouter's oracle-derived parity harness (internal/parity). The comparison loads these fixtures as the source of truth; freerouter's conformance is asserted against them, never against hand-written expected values. Re-capture: make oracle-capture.",
+  "fixtures": [
+    {
+      "file": "models.json",
+      "source_url": "https://openrouter.ai/api/v1/models",
+      "description": "OpenRouter public model catalog — the full model list with each rich oracle model object (architecture/pricing/top_provider/...). Primary golden fixture for /models object-shape parity.",
+      "captured_at": "2026-08-22T15:20:36Z",
+      "sha256": "5af13f0342eb7c092dc8993d854bc0eca8c2b861000bf27442ee644912876488",
+      "bytes": 689569,
+      "status": "verified"
+    },
+    {
+      "file": "openapi.json",
+      "source_url": "https://openrouter.ai/openapi.json",
+      "description": "OpenRouter documented OpenAPI 3.1 spec — the request/response SCHEMAS (ChatRequest, ChatResult, ChatStreamChunk, ModelsListResponse, ...). Oracle for chat/completions wire-shape parity (live chat capture needs a key; see the unverified entry).",
+      "captured_at": "2026-08-22T15:20:36Z",
+      "sha256": "e7b6b073147aca4e79fb5ce84d5ae45e303cff3dbc0cf5c38baa95b44eb27e2f",
+      "bytes": 1812012,
+      "status": "verified"
+    },
+    {
+      "file": "providers.json",
+      "source_url": "https://openrouter.ai/api/v1/providers",
+      "description": "OpenRouter public provider directory — one object per provider with name, slug, privacy_policy_url, terms_of_service_url, status_page_url, headquarters (country code) and datacenters (country codes). The oracle for the DATA-POLICY dimensions OpenRouter publishes per provider: data-REGION (headquarters/datacenters) and the policy-doc URLs (feed DataPolicy.Regions / DataPolicy.TosURL). NOTE — this public surface does NOT carry structured retention / trains-on-prompts / ZDR flags; those live only in the linked policy documents and OpenRouter's internal curated dataset (see the unverified entry). data_collection:deny / zdr routing conformance is proven in internal/parity/providers_policy_parity_test.go.",
+      "captured_at": "2026-08-22T15:20:36Z",
+      "sha256": "5410e5c17b7ee8bf8557d3f7c9bdfbf0f240fe2d2dec79dd35420e8f59f2e5a6",
+      "bytes": 24067,
+      "status": "verified"
+    },
+    {
+      "file": "endpoints/meta-llama__llama-3.3-70b-instruct.json",
+      "source_url": "https://openrouter.ai/api/v1/models/meta-llama/llama-3.3-70b-instruct/endpoints",
+      "description": "Per-provider endpoint facets for meta-llama/llama-3.3-70b-instruct (provider/tag, pricing, context, quantization, supported_parameters, uptime/throughput). Routing-engine parity oracle (epic #1 outcome G) — the resolver's ordering/filtering is proven against these real endpoints.",
+      "captured_at": "2026-08-22T15:20:36Z",
+      "sha256": "545e592a5a9c9ab0960fc734f9aecf2ac94e235f0dcc75af37d13c1e18c58562",
+      "bytes": 10840,
+      "status": "verified"
+    },
+    {
+      "file": "endpoints/deepseek__deepseek-chat-v3-0324.json",
+      "source_url": "https://openrouter.ai/api/v1/models/deepseek/deepseek-chat-v3-0324/endpoints",
+      "description": "Per-provider endpoint facets for deepseek/deepseek-chat-v3-0324 (provider/tag, pricing, context, quantization, supported_parameters, uptime/throughput). Routing-engine parity oracle (epic #1 outcome G) — the resolver's ordering/filtering is proven against these real endpoints.",
+      "captured_at": "2026-08-22T15:20:36Z",
+      "sha256": "6a8d3c6d515933f11c8a979475258604d04acfedfe7453b1b6cb0b7b601dbfb7",
+      "bytes": 4425,
+      "status": "verified"
+    },
+    {
+      "file": "endpoints/qwen__qwen-2.5-72b-instruct.json",
+      "source_url": "https://openrouter.ai/api/v1/models/qwen/qwen-2.5-72b-instruct/endpoints",
+      "description": "Per-provider endpoint facets for qwen/qwen-2.5-72b-instruct (provider/tag, pricing, context, quantization, supported_parameters, uptime/throughput). Routing-engine parity oracle (epic #1 outcome G) — the resolver's ordering/filtering is proven against these real endpoints.",
+      "captured_at": "2026-08-22T15:20:36Z",
+      "sha256": "a71c292c23dbdbcd66d273110f7e7cf2d97000b223ceb56d86ce216e0c8200e3",
+      "bytes": 1976,
+      "status": "verified"
+    },
+    {
+      "file": "endpoints/mistralai__mistral-nemo.json",
+      "source_url": "https://openrouter.ai/api/v1/models/mistralai/mistral-nemo/endpoints",
+      "description": "Per-provider endpoint facets for mistralai/mistral-nemo (provider/tag, pricing, context, quantization, supported_parameters, uptime/throughput). Routing-engine parity oracle (epic #1 outcome G) — the resolver's ordering/filtering is proven against these real endpoints.",
+      "captured_at": "2026-08-22T15:20:36Z",
+      "sha256": "56c0cf40bd4fb09773a163d733a9ccac657615c2eceaece544ed74f2cc52e752",
+      "bytes": 3539,
+      "status": "verified"
+    },
+    {
+      "file": "(chat/completions live responses)",
+      "source_url": "POST https://openrouter.ai/api/v1/chat/completions",
+      "status": "unverified",
+      "reason": "Deep capture of real chat/completions RESPONSE bodies (actual routing/streaming behavior) requires a real OpenRouter API key (spend). Deferred to a later increment. The DOCUMENTED request/response schema for this surface is captured in openapi.json (ChatRequest/ChatResult/ChatStreamChunk)."
+    },
+    {
+      "file": "(per-provider retention / trains-on-prompts / ZDR flags)",
+      "source_url": "https://openrouter.ai/api/v1/providers",
+      "status": "unverified",
+      "reason": "OpenRouter's public /providers surface (captured verified as providers.json) carries only the data-REGION (headquarters/datacenters) and policy-doc URLs (privacy_policy_url/terms_of_service_url) per provider — it does NOT expose structured per-provider retention, trains-on-prompts, or ZDR flags. Those values live only inside the linked policy/ToS documents and OpenRouter's internal curated data-policy dataset, neither of which is a public JSON API. So the deny/zdr filter's per-endpoint retention/training VALUES cannot be oracle-DERIVED from public capture without fabrication (forbidden). freerouter's data_collection:deny / zdr filter is instead proven against (a) the oracle-documented request-side ProviderPreferences semantics (openapi.json) and (b) the real onboarded vendors' declared DataPolicy, both in internal/parity/providers_policy_parity_test.go; retention/training stay vendor-declared (conservative: unknown retention is excluded by zdr, non-training is kept by deny) until a real source is captured."
+    }
+  ]
+}

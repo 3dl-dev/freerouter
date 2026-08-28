@@ -1,0 +1,69 @@
+# freerouter — one-command personal gateway.
+#
+#   docker compose up
+#
+# With zero configuration this builds the image and runs a real, durable metered
+# gateway on http://localhost:8080 (health at /healthz). The SQLite meter file is
+# kept on a named volume, so your ledger survives `down`/`up` restarts.
+#
+# Everything below the default service is OPTIONAL and commented out. Uncomment to
+# grow from a personal gateway toward an operated marketplace — see docs/self-host.md.
+
+services:
+  freerouter:
+    build: .
+    image: freerouter:local
+    ports:
+      - "8080:8080"
+    volumes:
+      # Named volume holds the SQLite meter file (FREEROUTER_METER_DSN, set in the
+      # image to /data/freerouter-meter.db). Data survives container restarts.
+      - freerouter-data:/data
+    # Uncomment `environment:` and any lines below to configure. All degrade-clean
+    # when unset, so the default `up` needs none of them.
+    # environment:
+      # --- Defaults shown for reference; all degrade-clean when unset. ------------
+      # FREEROUTER_METER_BACKEND: sqlite            # sqlite (default) | postgres | tablestorage
+      # FREEROUTER_METER_DSN: /data/freerouter-meter.db
+      # FREEROUTER_LISTEN_ADDR: ":8080"
+      #
+      # --- Operator economics (optional) -----------------------------------------
+      # FREEROUTER_OPERATOR_ROOT: op-root           # operator root account id
+      # FREEROUTER_OPERATOR_SPREAD: "0.20"          # operator cut, fraction in (0,1)
+      # FREEROUTER_PROVIDER_ACCRUAL: "on"           # credit provider tenants their share
+      #
+      # --- Inference providers (optional; absent → that vendor 404s) -------------
+      # FREEROUTER_CATALOG_DIR: /catalog            # dir of onboarding bundles (mount it below)
+      # DEEPINFRA_API_KEY: ""
+      # AWS_REGION: ""
+      # BEDROCK_ROLE_ARN: ""
+      #
+      # --- Payment (optional; absent → payment endpoints 503) --------------------
+      # POLAR_ACCESS_TOKEN: ""
+      # POLAR_WEBHOOK_SECRET: ""
+      # POLAR_API_BASE: ""
+      # CHECKOUT_SUCCESS_URL: ""
+      #
+      # To switch the meter to Postgres, uncomment the postgres service below and:
+      # FREEROUTER_METER_BACKEND: postgres
+      # FREEROUTER_METER_DSN: "postgres://freerouter:freerouter@postgres:5432/freerouter?sslmode=disable"
+    restart: unless-stopped
+
+  # --- Optional Postgres backend --------------------------------------------------
+  # Uncomment this whole service AND the two FREEROUTER_METER_* lines above to run the
+  # meter on Postgres instead of the default SQLite file. Not a dependency of the
+  # default `up` — the zero-config gateway needs nothing here.
+  #
+  # postgres:
+  #   image: postgres:16-alpine
+  #   environment:
+  #     POSTGRES_USER: freerouter
+  #     POSTGRES_PASSWORD: freerouter
+  #     POSTGRES_DB: freerouter
+  #   volumes:
+  #     - freerouter-pg:/var/lib/postgresql/data
+  #   restart: unless-stopped
+
+volumes:
+  freerouter-data:
+  # freerouter-pg:

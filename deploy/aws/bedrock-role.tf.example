@@ -1,0 +1,98 @@
+# Bedrock via Azure OIDC — AWS IAM TEMPLATE (operator-agnostic).
+#
+# freerouter's Bedrock adapter reaches Amazon Bedrock with NO stored AWS keys: the Function App's
+# Azure managed identity mints a JWT and AWS sts:AssumeRoleWithWebIdentity exchanges it for
+# temporary credentials on the role below (the runtime lives in internal/adapter/bedrock/oidc.go).
+# This is the *capability*; the concrete values are YOUR deployment's — fill the variables in your
+# own instance overlay, never here. (This is a `.tf.example`; copy it into your private infra,
+# supply the variables, and apply from a state YOU own.)
+#
+# Prereqs on the Azure side: a user-assigned managed identity on the Function App, with
+# AZURE_CLIENT_ID set to its clientId. No Azure federated-credential resource is needed — the trust
+# is one-directional (AWS trusts the Azure-issued token).
+#
+# Then set on the Function App: AWS_REGION, BEDROCK_ROLE_ARN (this role's ARN), and — if your
+# account has no Bedrock quota and relays through another — BEDROCK_RELAY_ROLE_ARN.
+
+variable "azure_tenant_id" {
+  description = "Your Entra tenant id — the OIDC issuer is login.microsoftonline.com/<tenant>/v2.0."
+  type        = string
+}
+
+variable "azure_managed_identity_client_id" {
+  description = "The Function App MI's clientId. AWS matches the trust :aud condition against the Azure v2.0 token's azp, which IS this clientId."
+  type        = string
+}
+
+variable "azure_managed_identity_principal_id" {
+  description = "The Function App MI's principalId/objectId — the trust :sub condition."
+  type        = string
+}
+
+variable "role_name" {
+  description = "Name for the Bedrock role this identity assumes."
+  type        = string
+  default     = "freerouter-bedrock-role"
+}
+
+variable "relay_role_arn" {
+  description = "Optional: a role in another account that holds Bedrock quota, if this account has none. Empty ⇒ direct invoke, no relay."
+  type        = string
+  default     = ""
+}
+
+# The Azure OIDC provider in YOUR account. If you already manage it elsewhere, reference it as a
+# data source instead of creating it here.
+resource "aws_iam_openid_connect_provider" "azure" {
+  url             = "https://login.microsoftonline.com/${var.azure_tenant_id}/v2.0"
+  client_id_list  = [var.azure_managed_identity_client_id]
+  thumbprint_list = ["626d44e704d1ceabe3bf0d53397464ac8080142c"] # AWS ignores this for well-known IdPs; any valid value works.
+}
+
+resource "aws_iam_role" "bedrock" {
+  name = var.role_name
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Federated = aws_iam_openid_connect_provider.azure.arn }
+      Action    = "sts:AssumeRoleWithWebIdentity"
+      Condition = {
+        StringEquals = {
+          "${replace(aws_iam_openid_connect_provider.azure.url, "https://", "")}:aud" = var.azure_managed_identity_client_id
+          "${replace(aws_iam_openid_connect_provider.azure.url, "https://", "")}:sub" = var.azure_managed_identity_principal_id
+        }
+      }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "bedrock_invoke" {
+  name = "bedrock-invoke"
+  role = aws_iam_role.bedrock.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = concat(
+      [{
+        Effect = "Allow"
+        Action = [
+          "bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream",
+          "bedrock:Converse", "bedrock:ConverseStream",
+        ]
+        Resource = "*"
+      }],
+      var.relay_role_arn == "" ? [] : [{
+        Effect   = "Allow"
+        Action   = "sts:AssumeRole"
+        Resource = var.relay_role_arn
+      }],
+    )
+  })
+}
+
+output "role_arn" {
+  description = "Set as BEDROCK_ROLE_ARN on the freerouter Function App."
+  value       = aws_iam_role.bedrock.arn
+}

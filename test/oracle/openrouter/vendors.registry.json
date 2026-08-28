@@ -1,0 +1,176 @@
+{
+  "version": 1,
+  "default": {
+    "chat_path": "/chat/completions",
+    "models_path": "/models",
+    "discovery": "openai_list",
+    "streaming": "sse",
+    "auth": {
+      "scheme": "bearer"
+    }
+  },
+  "vendors": {
+    "openai": {
+      "base_url": "https://api.openai.com/v1"
+    },
+    "deepseek": {
+      "base_url": "https://api.deepseek.com/v1"
+    },
+    "xai": {
+      "base_url": "https://api.x.ai/v1"
+    },
+    "cerebras": {
+      "base_url": "https://api.cerebras.ai/v1"
+    },
+    "groq": {
+      "base_url": "https://api.groq.com/openai/v1"
+    },
+    "together": {
+      "base_url": "https://api.together.ai/v1"
+    },
+    "fireworks": {
+      "base_url": "https://api.fireworks.ai/inference/v1"
+    },
+    "mistral": {
+      "base_url": "https://api.mistral.ai/v1"
+    },
+    "novita": {
+      "base_url": "https://api.novita.ai/openai/v1"
+    },
+    "deepinfra": {
+      "base_url": "https://api.deepinfra.com/v1/openai"
+    },
+    "nebius": {
+      "base_url": "https://api.studio.nebius.ai/v1"
+    },
+    "sambanova": {
+      "base_url": "https://api.sambanova.ai/v1"
+    },
+    "perplexity": {
+      "base_url": "https://api.perplexity.ai",
+      "discovery": "static",
+      "author": "perplexity"
+    },
+    "anthropic": {
+      "base_url": "https://api.anthropic.com/v1",
+      "discovery": "static",
+      "author": "anthropic"
+    },
+    "google-ai-studio": {
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "discovery": "static",
+      "author": "google"
+    },
+    "cohere": {
+      "base_url": "https://api.cohere.com/compatibility/v1",
+      "discovery": "static",
+      "author": "cohere"
+    },
+    "siliconflow": {
+      "base_url": "https://api.siliconflow.cn/v1"
+    },
+    "friendli": {
+      "base_url": "https://api.friendli.ai/serverless/v1"
+    },
+    "baseten": {
+      "base_url": "https://inference.baseten.co/v1"
+    },
+    "featherless": {
+      "base_url": "https://api.featherless.ai/v1"
+    },
+    "venice": {
+      "base_url": "https://api.venice.ai/api/v1"
+    },
+    "parasail": {
+      "base_url": "https://api.parasail.io/v1"
+    },
+    "nvidia": {
+      "base_url": "https://integrate.api.nvidia.com/v1"
+    },
+    "akashml": {
+      "base_url": "https://chatapi.akash.network/api/v1"
+    },
+    "clarifai": {
+      "base_url": "https://api.clarifai.com/v2/ext/openai/v1"
+    },
+    "avian": {
+      "base_url": "https://api.avian.io/v1"
+    },
+    "chutes": {
+      "base_url": "https://llm.chutes.ai/v1"
+    },
+    "io-net": {
+      "base_url": "https://api.intelligence.io.solutions/api/v1"
+    },
+    "aion-labs": {
+      "base_url": "https://api.aionlabs.ai/v1",
+      "discovery": "static",
+      "author": "aion-labs"
+    },
+    "arcee-ai": {
+      "base_url": "https://models.arcee.ai/v1",
+      "discovery": "static",
+      "author": "arcee-ai"
+    },
+    "baidu": {
+      "base_url": "https://qianfan.baidubce.com/v2",
+      "discovery": "static",
+      "author": "baidu"
+    },
+    "inception": {
+      "base_url": "https://api.inceptionlabs.ai/v1",
+      "discovery": "static",
+      "author": "inception"
+    },
+    "minimax": {
+      "base_url": "https://api.minimax.io/v1",
+      "discovery": "static",
+      "author": "minimax"
+    },
+    "moonshotai": {
+      "base_url": "https://api.moonshot.ai/v1",
+      "discovery": "static",
+      "author": "moonshotai"
+    },
+    "morph": {
+      "base_url": "https://api.morphllm.com/v1",
+      "discovery": "static",
+      "author": "morph"
+    },
+    "perceptron": {
+      "base_url": "https://api.perceptron.inc/v1",
+      "discovery": "static",
+      "author": "perceptron"
+    },
+    "stepfun": {
+      "base_url": "https://api.stepfun.ai/v1",
+      "discovery": "static",
+      "author": "stepfun"
+    },
+    "tencent": {
+      "base_url": "https://api.hunyuan.cloud.tencent.com/v1",
+      "discovery": "static",
+      "author": "tencent"
+    },
+    "upstage": {
+      "base_url": "https://api.upstage.ai/v1",
+      "discovery": "static",
+      "author": "upstage"
+    },
+    "z-ai": {
+      "base_url": "https://api.z.ai/api/paas/v4",
+      "discovery": "static",
+      "author": "z-ai"
+    },
+    "reka": {
+      "base_url": "https://api.reka.ai/v1",
+      "discovery": "static",
+      "author": "rekaai"
+    },
+    "alibaba": {
+      "base_url": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+      "discovery": "static",
+      "author": "qwen"
+    }
+  }
+}
