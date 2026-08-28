@@ -31,7 +31,7 @@ import (
 // reservation handle, NOT the credential string. Nothing is mocked at the meter boundary
 // (metertest wraps the real in-repo meter over real SQLite); only the vendor is faked.
 func TestBedrockMetersIntoLinkedLedger(t *testing.T) {
-	const modelID = Slug + "/claude-opus-4-8"
+	const modelID = "anthropic/claude-opus-4-8"
 
 	// The vendor: a fake Converse client returning a scripted completion with real token usage.
 	fc := &fakeConverse{out: &bedrockruntime.ConverseOutput{

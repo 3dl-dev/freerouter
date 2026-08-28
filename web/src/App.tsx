@@ -21,7 +21,6 @@ import {
   listKeys,
   listPresets,
   onboardProvider,
-  openTenantStream,
   putSettings,
   registerBYOK,
   updateKey,
@@ -48,7 +47,6 @@ import {
   type PresetInput,
   type ProviderDirEntry,
   type PayoutRecord,
-  type SessionFrame,
   type SessionIdentity,
   type UsageItem,
 } from "./api.ts";
@@ -619,7 +617,16 @@ function AuthenticatedShell({
         ))}
       </nav>
 
-      {tab === null && <Overview identity={identity} token={token} onSignIn={onSignIn} />}
+      {tab === null && (
+        <Overview
+          identity={identity}
+          token={token}
+          credits={credits}
+          refreshCredits={refreshCredits}
+          onNavigate={setTab}
+          onSignIn={onSignIn}
+        />
+      )}
       {tab === "Catalog" && <DiscoveryView onPickModel={launchChatWith} />}
       {tab === "Chat" && (
         <ChatPlayground
@@ -1519,6 +1526,37 @@ function ctxOf(m: Model): number {
   return m.context_length ?? m.top_provider?.context_length ?? 0;
 }
 
+// outputModalitiesOf returns a model's output modalities (architecture.output_modalities), the
+// mirror of modalitiesOf. Empty/absent falls back to the coarse architecture.modality's output
+// half, then ["text"] — so a model always has at least one output bucket.
+function outputModalitiesOf(m: Model): string[] {
+  const outs = m.architecture?.output_modalities;
+  if (outs && outs.length > 0) return outs;
+  if (m.architecture?.modality) {
+    // "text->text" style token: take the output half after the arrow.
+    const parts = m.architecture.modality.split(/->|[-+]?>/);
+    const tail = (parts[parts.length - 1] ?? "").trim();
+    if (tail) return tail.split(/[+,]/).map((s) => s.trim()).filter(Boolean);
+  }
+  return ["text"];
+}
+
+// isChatModel reports whether a model is usable at /chat/completions: text IN and text OUT.
+// This excludes embeddings (text→vector), image/video generation (→image/video), text-to-speech
+// (→audio), and transcription (audio→text) — all of which 502 on a chat request. The catalog
+// still lists them as marketplace products; only the chat surfaces filter to these.
+function isChatModel(m: Model): boolean {
+  return modalitiesOf(m).includes("text") && outputModalitiesOf(m).includes("text");
+}
+
+// formatContextK renders a context length compactly for the scannable catalog rows: 128000 →
+// "128K", 1000000 → "1M". The exact figure stays on the model-detail page (toLocaleString).
+function formatContextK(n: number): string {
+  if (n >= 1_000_000) return `${Number((n / 1_000_000).toFixed(n % 1_000_000 === 0 ? 0 : 1))}M`;
+  if (n >= 1_000) return `${Math.round(n / 1_000)}K`;
+  return String(n);
+}
+
 type CatalogSort = "name" | "price" | "price-desc" | "context";
 
 function CatalogView({ onPickModel }: { onPickModel: (modelID: string) => void }) {
@@ -1736,33 +1774,45 @@ function CatalogView({ onPickModel }: { onPickModel: (modelID: string) => void }
         </div>
       )}
 
-      <div className="fr-catalog-grid" data-testid="catalog-list">
+      {/* A scannable statement, not a card wall (design "Meter" P2): one row per model, aligned
+          columns for provider · context · price, so the marketplace reads like an instrument
+          readout. Every value is from the catalog object; picking a row opens the provider
+          comparison + playground. */}
+      <div className="fr-modeltable" data-testid="catalog-list">
+        {shown.length > 0 && (
+          <div className="fr-modeltable__head" aria-hidden="true">
+            <span>Model</span>
+            <span>Provider</span>
+            <span className="fr-model-row__num">Context</span>
+            <span className="fr-model-row__num">Price / M · in → out</span>
+          </div>
+        )}
         {shown.map((m) => (
           <button
             key={m.id}
-            className="fr-card fr-model-card"
+            className="fr-model-row"
             data-testid="catalog-card"
             data-model={m.id}
             onClick={() => setSelected(m)}
           >
-            <span className="fr-model-card__name" data-testid="catalog-card-name">
-              {m.name ?? m.id}
+            <span className="fr-model-row__main">
+              <span className="fr-model-row__name" data-testid="catalog-card-name">
+                {m.name ?? m.id}
+              </span>
+              <code className="fr-model-row__id" data-testid="catalog-card-id">
+                {m.id}
+              </code>
             </span>
-            <code className="fr-model-card__id" data-testid="catalog-card-id">
-              {m.id}
-            </code>
-            <div className="fr-row" style={{ flexWrap: "wrap" }}>
+            <span className="fr-model-row__cell">
               <span className="fr-badge" data-testid="catalog-card-provider">
                 {providerOf(m.id)}
               </span>
-              {typeof m.context_length === "number" && m.context_length > 0 && (
-                <span className="fr-badge" data-testid="catalog-card-context">
-                  {m.context_length.toLocaleString()} ctx
-                </span>
-              )}
-            </div>
+            </span>
+            <span className="fr-model-row__cell fr-model-row__num" data-testid="catalog-card-context">
+              {ctxOf(m) > 0 ? formatContextK(ctxOf(m)) : "—"}
+            </span>
             <span
-              className="fr-badge fr-badge-accent fr-model-card__price"
+              className="fr-model-row__cell fr-model-row__num fr-accent-num"
               data-testid="catalog-card-price"
             >
               {priceSummary(m.pricing)}
@@ -1801,9 +1851,17 @@ function ModelDetail({
           <button className="fr-btn fr-btn-ghost" onClick={onBack} data-testid="catalog-back">
             Back to catalog
           </button>
-          <button className="fr-btn" onClick={onLaunch} data-testid="catalog-launch">
-            Try in playground
-          </button>
+          {/* The playground is chat-only. Offer "Try" for chat models; for embeddings/image/
+              speech models it would 502, so show what the model does instead of a dead button. */}
+          {isChatModel(model) ? (
+            <button className="fr-btn" onClick={onLaunch} data-testid="catalog-launch">
+              Try in playground
+            </button>
+          ) : (
+            <span className="fr-badge" data-testid="catalog-nonchat">
+              {outputModalitiesOf(model)[0] ?? "non-text"} model
+            </span>
+          )}
         </div>
       </div>
 
@@ -2547,11 +2605,16 @@ function ChatPlayground({
     getModels()
       .then((ms) => {
         if (!live) return;
-        const ids = ms.map((m) => m.id);
+        // Only CHAT-capable models belong in the playground picker: a chat request to an
+        // embedding / image / speech model 502s ("all providers failed"). The catalog still
+        // lists every model; the playground offers only those usable at /chat/completions.
+        const chat = ms.filter(isChatModel);
+        const ids = (chat.length > 0 ? chat : ms).map((m) => m.id);
         setModels(ids);
-        // Keep a Catalog-handed-off (or user-typed) model; otherwise default to the first.
+        // Keep a Catalog-handed-off (or user-typed) model; otherwise default to the first
+        // CHAT model — never an image/embedding model that would fail on send.
         setModelA((cur) => cur || ids[0] || "");
-        // The compare column defaults to the SECOND catalog model when one exists.
+        // The compare column defaults to the SECOND catalog chat model when one exists.
         setModelB((cur) => cur || ids[1] || "");
       })
       .catch(() => {
@@ -3618,32 +3681,211 @@ function ProviderOnboard({ token }: { token: string }) {
   );
 }
 
+// Overview is the meter home (design direction "Meter", P1/P3): the shell opens on the
+// READING, not a debug panel. It shows the wallet balance as an instrument readout, the
+// tenant's line on the tree (the moat made visible — your account, the line above, and the
+// billing terminus that actually holds credit), and a strip of recent metered readings.
+// Every number is READ from the linked ledger (GET /credits + GET /usage); freerouter derives
+// none of it. No fabricated gauge — the balance, lineage, and per-request readings are all real.
 function Overview({
   identity,
   token,
+  credits,
+  refreshCredits,
+  onNavigate,
   onSignIn,
 }: {
   identity: SessionIdentity;
   token: string;
+  credits: Credits | null;
+  refreshCredits: () => void | Promise<void>;
+  onNavigate: (tab: NavItem) => void;
   onSignIn: (token: string, id: SessionIdentity) => void;
 }) {
+  // Pull the balance on first open so the meter reads even before any chat (the shell may not
+  // have fetched it yet). A transient failure leaves the readout as "—".
+  useEffect(() => {
+    if (credits === null) void refreshCredits();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const bal = credits ? credits.total_credits : null;
+  const inCredit = bal !== null && bal > 0;
+  const terminus = credits ? credits.billing_account_id : null;
+  // A child tenant has no wallet of its own: its balance is a VIEW of the nearest funded
+  // ancestor (the billing terminus). Say so honestly rather than implying a private balance.
+  const holdsOwnWallet = terminus !== null && terminus === identity.account_id;
+  const pools = credits && credits.pools ? Object.entries(credits.pools) : [];
+
   return (
     <>
-      <div className="fr-card">
-        <h2 className="fr-h2">Tenant context</h2>
-        <p className="fr-dim">
-          Your account for this session, resolved from your key on each request. Nothing is
-          stored here.
-        </p>
-        <div className="fr-row" style={{ marginTop: "0.5rem", flexWrap: "wrap" }}>
-          <span className="fr-badge">account {identity.account_id}</span>
-          <span className="fr-badge">parent {identity.parent_account_id}</span>
-          {identity.is_provider && <span className="fr-badge" data-testid="provider-badge">provider</span>}
+      <div className="fr-meter" data-testid="meter-home">
+        <div className="fr-meter-head">
+          <span className="fr-eyebrow">Main line · this wallet</span>
+          {bal !== null && (
+            <span
+              className={`fr-stamp ${inCredit ? "fr-stamp-ok" : "fr-stamp-hot"}`}
+              data-testid="meter-status"
+            >
+              {inCredit ? "In credit" : "Depleted"}
+            </span>
+          )}
+        </div>
+        <div className="fr-meter-readout">
+          <span className="fr-meter-num" data-testid="meter-balance">
+            {bal !== null ? formatUSD(bal) : "—"}
+          </span>
+          <span className="fr-meter-unit">
+            {holdsOwnWallet ? "USD remaining on your line" : "USD remaining, drawn from the line above"}
+          </span>
+        </div>
+        <div className="fr-meter-actions">
+          <button className="fr-btn" onClick={() => onNavigate("Usage")} data-testid="meter-topup">
+            Top up
+          </button>
+          <button className="fr-btn fr-btn-ghost" onClick={() => onNavigate("Catalog")}>
+            Browse models
+          </button>
+          <button className="fr-btn fr-btn-ghost" onClick={() => onNavigate("Chat")}>
+            Open chat
+          </button>
+        </div>
+        {pools.length > 0 && (
+          <div className="fr-row" style={{ marginTop: "1rem", flexWrap: "wrap", gap: "0.4rem" }}>
+            {pools.map(([name, amt]) => (
+              <span key={name} className="fr-badge" data-testid={`meter-pool-${name}`}>
+                {name} {formatUSD(amt)}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* The line on the tree — your account, the line above, and the terminus that holds credit.
+          This is the panel the design promotes: the moat (infinitely-nested resale) made legible. */}
+      <div className="fr-card" data-testid="lineage-panel">
+        <span className="fr-eyebrow">Your line on the tree</span>
+        <div className="fr-panel" style={{ marginTop: "0.75rem" }}>
+          <div className="fr-panel-row">
+            <div className="fr-panel-term">
+              This account
+              <small>where every request you make is metered</small>
+            </div>
+            <div className="fr-panel-def">
+              <span className="fr-mono">account {identity.account_id}</span>
+              {identity.is_provider && (
+                <span className="fr-badge" data-testid="provider-badge" style={{ marginLeft: "0.5rem" }}>
+                  provider
+                </span>
+              )}
+            </div>
+          </div>
+          <div className="fr-panel-row">
+            <div className="fr-panel-term">
+              The line above
+              <small>the account you nest under</small>
+            </div>
+            <div className="fr-panel-def">
+              <span className="fr-mono">parent {identity.parent_account_id}</span>
+            </div>
+          </div>
+          <div className="fr-panel-row">
+            <div className="fr-panel-term">
+              Billing terminus
+              <small>the nearest line that actually holds credit</small>
+            </div>
+            <div className="fr-panel-def">
+              {terminus === null ? (
+                "—"
+              ) : holdsOwnWallet ? (
+                <span>This account holds its own credit. It is the terminus.</span>
+              ) : (
+                <span>
+                  Draws on <span className="fr-mono">{terminus}</span>, the nearest funded line above you.
+                </span>
+              )}
+            </div>
+          </div>
         </div>
       </div>
+
+      <RecentReadings token={token} onNavigate={onNavigate} />
+
       {!identity.is_provider && <BecomeProviderCard onSignIn={onSignIn} />}
-      <TenantStreamPanel token={token} />
     </>
+  );
+}
+
+// RecentReadings is the compact instrument strip on the meter home: the last handful of
+// metered requests as vertical bars (bar height ∝ that request's settled cost), plus the count
+// and running spend. Every value is READ from GET /usage — a real reading, never a decorative
+// gauge. The full Activity table lives on the Usage tab; this is the at-a-glance version.
+function RecentReadings({ token, onNavigate }: { token: string; onNavigate: (tab: NavItem) => void }) {
+  const [items, setItems] = useState<UsageItem[] | null>(null);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        setItems(await getUsage(token, 16));
+      } catch {
+        setItems([]);
+      }
+    })();
+  }, [token]);
+
+  const total = useMemo(() => (items ?? []).reduce((a, it) => a + it.total_cost, 0), [items]);
+  const max = useMemo(
+    () => (items ?? []).reduce((m, it) => Math.max(m, it.total_cost), 0),
+    [items],
+  );
+
+  return (
+    <div className="fr-card" data-testid="recent-readings">
+      <div className="fr-row" style={{ justifyContent: "space-between", flexWrap: "wrap", alignItems: "baseline" }}>
+        <span className="fr-eyebrow">Recent readings</span>
+        <button className="fr-btn fr-btn-ghost" onClick={() => onNavigate("Usage")}>
+          See all activity
+        </button>
+      </div>
+
+      {items === null && (
+        <p className="fr-dim" style={{ marginTop: "0.75rem" }}>
+          Loading readings…
+        </p>
+      )}
+      {items !== null && items.length === 0 && (
+        <p className="fr-dim" data-testid="readings-empty" style={{ marginTop: "0.75rem" }}>
+          No requests yet. Open the chat or point an app at your key, and each metered call reads out here.
+        </p>
+      )}
+      {items !== null && items.length > 0 && (
+        <>
+          <div className="fr-stats" style={{ marginTop: "0.75rem" }}>
+            <div className="fr-stat">
+              <div className="fr-stat-label">requests</div>
+              <div className="fr-stat-value">{items.length}</div>
+            </div>
+            <div className="fr-stat">
+              <div className="fr-stat-label">spend, last {items.length}</div>
+              <div className="fr-stat-value fr-accent-num">{formatUSD(total)}</div>
+            </div>
+          </div>
+          <div className="fr-sparkbars" data-testid="readings-bars" style={{ marginTop: "1rem" }}>
+            {items
+              .slice()
+              .reverse()
+              .map((it) => (
+                <span
+                  key={it.id}
+                  className="fr-sparkbar"
+                  title={`${it.model} · ${formatUSD(it.total_cost)}`}
+                  style={{ height: `${max > 0 ? Math.max(6, Math.round((it.total_cost / max) * 100)) : 6}%` }}
+                />
+              ))}
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -3698,52 +3940,3 @@ function BecomeProviderCard({ onSignIn }: { onSignIn: (token: string, id: Sessio
   );
 }
 
-type StreamState = "idle" | "open" | "done" | "error";
-
-function TenantStreamPanel({ token }: { token: string }) {
-  const [state, setState] = useState<StreamState>("idle");
-  const [frames, setFrames] = useState<SessionFrame[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const closeRef = useRef<(() => void) | null>(null);
-
-  const open = useCallback(() => {
-    setFrames([]);
-    setError(null);
-    setState("open");
-    closeRef.current = openTenantStream(token, {
-      onFrame: (f) => setFrames((prev) => [...prev, f]),
-      onDone: () => setState("done"),
-      onError: (e) => {
-        setError(e.message);
-        setState("error");
-      },
-    });
-  }, [token]);
-
-  useEffect(() => {
-    return () => closeRef.current?.();
-  }, []);
-
-  return (
-    <div className="fr-card" data-testid="stream-panel">
-      <h2 className="fr-h2">Gateway stream</h2>
-      <p className="fr-dim">
-        Opens an authenticated SSE stream from the gateway. Each frame carries your
-        resolved account context end to end. This is the token-streaming plumbing the chat
-        surface builds on.
-      </p>
-      <div className="fr-row" style={{ margin: "0.75rem 0" }}>
-        <button className="fr-btn" onClick={open} disabled={state === "open"}>
-          {state === "open" ? "Streaming…" : "Open stream"}
-        </button>
-        <span className="fr-badge">status {state}</span>
-      </div>
-      {error && <p className="fr-error">{error}</p>}
-      {frames.length > 0 && (
-        <pre className="fr-log" data-testid="stream-log">
-          {frames.map((f) => `#${f.seq}  ${f.object}  ${f.account_id}/${f.parent_account_id}`).join("\n")}
-        </pre>
-      )}
-    </div>
-  );
-}

@@ -28,6 +28,7 @@ import (
 	"strings"
 
 	"github.com/3dl-dev/freerouter/internal/adapter"
+	"github.com/3dl-dev/freerouter/internal/canonical"
 )
 
 // Slug is this vendor's routing id (oracle §1.4 provider slug; author prefix in model ids).
@@ -168,6 +169,34 @@ type liveInfo struct {
 	// "input_tokens"): its completion dimension is genuinely non-billable, so pricing it "0" is
 	// correct (NOT the Free-but-charged divergence), unlike a chat model where both are billable.
 	inputOnly bool
+	// priceType is DeepInfra's /models/list pricing.type — the ONLY signal for what a model
+	// actually does. DeepInfra's OpenAI-compat /v1/openai/models lists EVERY hosted model (chat,
+	// embeddings, image, video, speech) with no type marker, so this drives the real modalities.
+	priceType string
+}
+
+// modalitiesForType maps a DeepInfra /models/list pricing.type to a model's real input/output
+// modalities. Only "tokens" (text → text) is chat-completable; every other type 502s on
+// /chat/completions, so the catalog must label it honestly (and the product must not offer it as
+// a chat model). An unknown/absent type defaults to chat (best-effort — never hide a model just
+// because the price list lacked its row). Types observed on DeepInfra's live catalog (2026-08):
+// tokens=chat, input_tokens=embeddings, image_units=image/video gen, output_length & frame_units=
+// video, input_character_length=text-to-speech, time & input_length=speech-to-text.
+func modalitiesForType(priceType string) (in, out []string) {
+	switch priceType {
+	case "input_tokens": // embeddings: text → vector
+		return []string{"text"}, []string{"embedding"}
+	case "image_units": // image (and some video) generation
+		return []string{"text"}, []string{"image"}
+	case "output_length", "frame_units": // video generation
+		return []string{"text"}, []string{"video"}
+	case "input_character_length": // text-to-speech
+		return []string{"text"}, []string{"audio"}
+	case "time", "input_length": // speech-to-text (ASR / transcription)
+		return []string{"audio"}, []string{"text"}
+	default: // "tokens" (chat) and any unknown/absent type: text → text
+		return []string{"text"}, []string{"text"}
+	}
 }
 
 // priceListURL derives the pricing catalog URL from the OpenAI-compat base by trimming the
@@ -209,7 +238,7 @@ func (a *Adapter) fetchLiveInfo(ctx context.Context) map[string]liveInfo {
 		}
 		in := m.Pricing.CentsPerInputToken * 1e4 // cents/token → USD/MTok
 		outp := m.Pricing.CentsPerOutputToken * 1e4
-		info := liveInfo{contextLen: m.MaxTokens, inputOnly: m.Pricing.Type == "input_tokens"}
+		info := liveInfo{contextLen: m.MaxTokens, inputOnly: m.Pricing.Type == "input_tokens", priceType: m.Pricing.Type}
 		if in > 0 || outp > 0 {
 			info.price = rate{inputPerMTok: in, outputPerMTok: outp}
 		}
@@ -264,20 +293,28 @@ func (a *Adapter) Models(ctx context.Context) ([]adapter.Model, error) {
 			continue
 		}
 		ctxLen := defaultContextLength
-		if info, ok := live[strings.ToLower(vm.ID)]; ok && info.contextLen > 0 {
-			ctxLen = info.contextLen
+		// Modalities default to chat (text→text) but are corrected from DeepInfra's pricing.type
+		// when the live catalog carries this model — so embeddings/image/video/speech models are
+		// labeled honestly instead of masquerading as chat (which 502s on /chat/completions).
+		inMod, outMod := []string{"text"}, []string{"text"}
+		if info, ok := live[strings.ToLower(vm.ID)]; ok {
+			if info.contextLen > 0 {
+				ctxLen = info.contextLen
+			}
+			inMod, outMod = modalitiesForType(info.priceType)
 		}
+		catalogID := canonical.Resolve(vm.ID) // shared canonical author/slug — coalesces with other vendors/peers serving the same model
 		out = append(out, adapter.Model{
-			ID:            Slug + "/" + vm.ID, // author/slug (oracle §1.3)
-			CanonicalSlug: Slug + "/" + vm.ID,
-			Egress:        vm.ID, // vendor-native wire id (DeepInfra's own author/slug); the router POSTs this, not the slug-prefixed catalog id (freerouter-45f)
+			ID:            catalogID,
+			CanonicalSlug: catalogID,
+			Egress:        vm.ID, // vendor-native WIRE id (what DeepInfra expects); the router POSTs this, not the catalog id (freerouter-45f)
 			HuggingFaceID: nil,
 			Name:          vm.ID,
 			Created:       vm.Created,
 			ContextLength: ctxLen,
 			Architecture: adapter.Architecture{
-				InputModalities:  []string{"text"},
-				OutputModalities: []string{"text"},
+				InputModalities:  inMod,
+				OutputModalities: outMod,
 				Tokenizer:        "Other",
 				InstructType:     nil,
 			},
@@ -299,10 +336,11 @@ func (a *Adapter) Models(ctx context.Context) ([]adapter.Model, error) {
 			SupportedParameters: []string{"max_tokens", "temperature", "top_p", "stop", "stream", "tools", "tool_choice", "response_format"},
 		})
 	}
-	// Append the curated embedding models (embeddings.go): DeepInfra's /v1/openai/models
-	// discovery returns chat models only, so the operator declares the BAAI/bge embedding
-	// catalog + its list price here so the model→endpoint index routes + prices them for the
-	// optional embeddings capability. Pure display metadata; no charge is computed.
+	// Append the curated embedding models (embeddings.go): these are the operator-declared
+	// BAAI/bge embedding catalog + list price for the optional embeddings capability. (DeepInfra's
+	// /v1/openai/models slurp above ALSO surfaces its own non-chat models — embeddings, image,
+	// video, speech — now labeled by real modality via modalitiesForType; these curated rows are a
+	// separate, explicitly-priced set.) Pure display metadata; no charge is computed.
 	out = append(out, embeddingModels()...)
 	return out, nil
 }

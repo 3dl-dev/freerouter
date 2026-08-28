@@ -24,7 +24,7 @@ func TestCatalogRegistersBedrock(t *testing.T) {
 
 	// Every curated model routes to this provider under the bedrock vendor slug.
 	for _, seed := range seeds {
-		modelID := Slug + "/" + seed.slug
+		modelID := seed.canonical
 		prov, vendor, model, ok := c.Route(modelID)
 		if !ok {
 			t.Fatalf("Route(%q) not found after registration", modelID)
@@ -42,7 +42,7 @@ func TestCatalogRegistersBedrock(t *testing.T) {
 
 	// The catalog exposes non-zero pricing bridged through ListPriceToMeterPrice for a
 	// representative paid model — proving the list price survives the meter-price bridge.
-	const opus = Slug + "/claude-opus-4-8"
+	const opus = "anthropic/claude-opus-4-8"
 	ps := c.PriceSource()
 	price, ok := ps.Price(opus)
 	if !ok {

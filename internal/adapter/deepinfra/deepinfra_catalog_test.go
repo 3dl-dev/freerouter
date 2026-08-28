@@ -31,7 +31,7 @@ func TestCatalogRegistersOnboardedProvider(t *testing.T) {
 		t.Fatalf("catalog.Register(deepinfra): %v", err)
 	}
 
-	const modelID = "deepinfra/" + modelA
+	const modelID = modelA
 	prov, vendor, model, ok := c.Route(modelID)
 	if !ok {
 		t.Fatalf("Route(%q) not found after registration", modelID)

@@ -27,7 +27,7 @@ import (
 // and the operator secret materializes ONLY at egress (the vendor server sees the bearer).
 // The adapter never touches metering; the ledger never lives in freerouter.
 func TestOnboardedAdapterMetersIntoLinkedLedger(t *testing.T) {
-	const modelID = "deepinfra/" + modelA
+	const modelID = modelA
 
 	// The vendor: this package's local DeepInfra-wire server (real loopback socket). gotAuth
 	// captures the Authorization the adapter presented at egress.

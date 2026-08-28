@@ -129,8 +129,10 @@ func TestLive_ModelsDiscovery(t *testing.T) {
 		t.Fatal("live vendor returned no models")
 	}
 	for _, m := range models {
-		if !strings.HasPrefix(m.ID, Slug+"/") {
-			t.Errorf("live model id %q is not author/slug under %q", m.ID, Slug)
+		// Catalog ids are now the SHARED canonical author/slug (no vendor prefix), so the same
+		// model coalesces across vendors/peers (freerouter-45f + canonical coalescing).
+		if strings.HasPrefix(m.ID, Slug+"/") || !strings.Contains(m.ID, "/") {
+			t.Errorf("live model id %q is not canonical author/slug (should be un-prefixed, e.g. anthropic/claude-…)", m.ID)
 		}
 		if m.Pricing.Prompt == "" || m.Pricing.Prompt == "0" {
 			t.Errorf("live model %q has zero/empty list price (never Free-but-charged): %+v", m.ID, m.Pricing)

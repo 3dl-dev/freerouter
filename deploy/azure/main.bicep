@@ -45,6 +45,16 @@ param profile string = 'operated-marketplace'
 @allowed(['debug', 'info', 'warn', 'error'])
 param logLevel string = 'info'
 
+// Operator-supplied app settings merged into the function app — provider keys (DEEPINFRA_API_KEY,
+// …), cloud config (AWS_REGION, BEDROCK_ROLE_ARN, …), Polar creds, etc. Kept in the DECLARATIVE
+// template so they survive Flex Consumption's config reconciliation (imperative `appsettings set`
+// / ARM REST config PUTs do NOT persist across cold-start/redeploy — freerouter's live instance
+// lost its DeepInfra key repeatedly until they moved here). Empty by default so the OSS core ships
+// operator-agnostic; the private overlay passes real values at deploy time (never committed).
+@description('Extra app settings (provider keys, cloud config) merged into the function app; supplied by the operator overlay at deploy time.')
+@secure()
+param additionalAppSettings object = {}
+
 // ---------------------------------------------------------------------------
 // User-assigned managed identity — used for blob deployment auth on FC1.
 // ---------------------------------------------------------------------------
@@ -104,6 +114,43 @@ resource flexBlobRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04
 }
 
 // ---------------------------------------------------------------------------
+// Key Vault — the durable home for provider keys + payment secrets. The function
+// app reads them via Key Vault REFERENCES (an app setting whose value is
+// `@Microsoft.KeyVault(SecretUri=…)`, resolved with the user-assigned identity),
+// so a secret NEVER lives in this template, in plain app settings, or in any
+// operator's shell — and because the reference is declared in the template it
+// survives Flex Consumption's config reconciliation (imperative sets do not).
+// Secret VALUES are written out-of-band, once (`az keyvault secret set`), never on
+// a redeploy. RBAC authorization (not access policies) so the MI role below grants read.
+// ---------------------------------------------------------------------------
+
+resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
+  name: 'kv-freerouter-${instanceName}'
+  location: location
+  properties: {
+    tenantId: subscription().tenantId
+    sku: { family: 'A', name: 'standard' }
+    enableRbacAuthorization: true
+    enableSoftDelete: true
+    softDeleteRetentionInDays: 7
+  }
+}
+
+// Key Vault Secrets User — lets the function app's identity READ secret values (for the
+// @Microsoft.KeyVault references), nothing more.
+var keyVaultSecretsUserRoleId = '4633458b-17de-408a-b874-0445c86b69e6'
+
+resource kvSecretsUserRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(keyVault.id, identity.id, keyVaultSecretsUserRoleId)
+  scope: keyVault
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', keyVaultSecretsUserRoleId)
+    principalId: identity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// ---------------------------------------------------------------------------
 // App Service Plan — Flex Consumption (FC1, Linux). This is the plan choice
 // that makes SSE streaming work at all on Azure Functions (Y1 buffers → 501).
 // ---------------------------------------------------------------------------
@@ -138,6 +185,9 @@ resource functionAppFlex 'Microsoft.Web/sites@2023-12-01' = {
   properties: {
     serverFarmId: flexHostingPlan.id
     httpsOnly: true
+    // Resolve @Microsoft.KeyVault app-setting references with the user-assigned identity (the
+    // same one that reads the deploy blob), so provider keys come from Key Vault, not plain config.
+    keyVaultReferenceIdentity: identity.id
     functionAppConfig: {
       deployment: {
         storage: {
@@ -168,7 +218,10 @@ resource functionAppFlex 'Microsoft.Web/sites@2023-12-01' = {
       // Flex Consumption: do NOT set WEBSITE_RUN_FROM_PACKAGE, any WEBSITE_CONTENT*
       // setting, or linuxFxVersion. Deployment storage/runtime are set via
       // functionAppConfig above instead.
-      appSettings: [
+      // Baseline settings the template owns, PLUS the operator's additionalAppSettings (provider
+      // keys / cloud config) mapped from the object param. Declaring them here is what makes them
+      // durable — Flex reconciles appSettings back to this set on cold-start/redeploy.
+      appSettings: concat([
         // FC1 REQUIRES AzureWebJobsStorage for host/runtime metadata (function
         // indexing, triggers) — separate from the deployment blob container above.
         { name: 'AzureWebJobsStorage', value: 'DefaultEndpointsProtocol=https;AccountName=${storageAccount.name};EndpointSuffix=${environment().suffixes.storage};AccountKey=${storageAccount.listKeys().keys[0].value}' }
@@ -191,7 +244,7 @@ resource functionAppFlex 'Microsoft.Web/sites@2023-12-01' = {
         // product/prefs store (gateway opens prefstore over the same backend+DSN).
         { name: 'FREEROUTER_METER_BACKEND', value: 'tablestorage' }
         { name: 'FREEROUTER_METER_DSN', value: 'DefaultEndpointsProtocol=https;AccountName=${storageAccount.name};EndpointSuffix=${environment().suffixes.storage};AccountKey=${storageAccount.listKeys().keys[0].value}' }
-      ]
+      ], map(items(additionalAppSettings), s => { name: s.key, value: string(s.value) }))
     }
   }
 }
@@ -203,3 +256,8 @@ resource functionAppFlex 'Microsoft.Web/sites@2023-12-01' = {
 output managedIdentityClientId string = identity.properties.clientId
 output storageAccountName string = storageAccount.name
 output functionAppHostname string = functionAppFlex.properties.defaultHostName
+// The Key Vault that holds provider keys / payment secrets. Set values with
+//   az keyvault secret set --vault-name <keyVaultName> --name <secret> --value <…>
+// and reference them from additionalAppSettings as @Microsoft.KeyVault(SecretUri=<keyVaultUri>secrets/<secret>/).
+output keyVaultName string = keyVault.name
+output keyVaultUri string = keyVault.properties.vaultUri

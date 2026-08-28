@@ -397,3 +397,48 @@ func TestListPriceToMeterPriceZeroesFreeAndMalformed(t *testing.T) {
 		t.Fatalf("free/blank dimensions should be 0, got %+v", p)
 	}
 }
+
+// TestCanonicalCoalescing proves the marketplace comparison surface: two vendors serving the SAME
+// canonical model register as ONE catalog record with TWO endpoints (each its own vendor, price,
+// and wire id). This is what makes GET /models/:author/:slug/endpoints show per-vendor cost, and
+// what the federation lane's gap-fill/never-dearer guards key on (freerouter-45f + coalescing).
+func TestCanonicalCoalescing(t *testing.T) {
+	const canonID = "anthropic/claude-opus-4-8"
+	deepinfra := fakeProvider{slug: "deepinfra", models: []adapter.Model{{
+		ID: canonID, CanonicalSlug: canonID, Name: "Claude Opus 4.8",
+		Egress:  "anthropic/claude-opus-4-8", // DeepInfra's wire id
+		Pricing: adapter.Pricing{Prompt: "0.000005", Completion: "0.000025"},
+	}}}
+	bedrock := fakeProvider{slug: "bedrock", models: []adapter.Model{{
+		ID: canonID, CanonicalSlug: canonID, Name: "Claude Opus 4.8",
+		Egress:  "us.anthropic.claude-opus-4-8", // Bedrock's Converse modelId
+		Pricing: adapter.Pricing{Prompt: "0.000005", Completion: "0.000025"},
+	}}}
+
+	c := catalog.New()
+	for _, p := range []adapter.Provider{deepinfra, bedrock} {
+		if err := c.Register(context.Background(), p); err != nil {
+			t.Fatalf("register %s: %v", p.Descriptor().Slug, err)
+		}
+	}
+
+	eps, ok := c.Endpoints(canonID)
+	if !ok {
+		t.Fatalf("no endpoints for canonical model %q — coalescing failed", canonID)
+	}
+	if len(eps) != 2 {
+		t.Fatalf("got %d endpoints for %q, want 2 (deepinfra + bedrock coalesced)", len(eps), canonID)
+	}
+	byVendor := map[string]catalog.Endpoint{}
+	for _, e := range eps {
+		byVendor[e.Vendor] = e
+	}
+	if _, ok := byVendor["deepinfra"]; !ok {
+		t.Error("deepinfra endpoint missing from the coalesced model")
+	}
+	if b, ok := byVendor["bedrock"]; !ok {
+		t.Error("bedrock endpoint missing")
+	} else if b.EgressModelID != "us.anthropic.claude-opus-4-8" {
+		t.Errorf("bedrock endpoint wire id = %q, want the Converse modelId", b.EgressModelID)
+	}
+}

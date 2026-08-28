@@ -16,7 +16,7 @@ import { expect, test } from "@playwright/test";
 // Go and browser harnesses).
 const DEV_KEY = "forge-sk-0123456789abcdef0123456789abcdef";
 
-test("sign-in resolves the seeded tenant and streams tenant-context frames", async ({ page }) => {
+test("sign-in resolves the seeded tenant and opens on the meter home", async ({ page }) => {
   await page.goto("/");
 
   // The gateway is reachable: the health badge resolves to "ok" (real /health hit).
@@ -28,28 +28,20 @@ test("sign-in resolves the seeded tenant and streams tenant-context frames", asy
   await page.getByTestId("key-input").fill(DEV_KEY);
   await page.getByRole("button", { name: "Continue" }).click();
 
-  // Tenant context renders: the resolved node is dev-1, parent team-a — proving the
-  // Bearer -> linked-meter Resolve -> TenantRef path end-to-end in the browser.
+  // The shell opens on the meter home (design "Meter" P1): the tenant lineage renders —
+  // resolved node dev-1, parent team-a — proving the Bearer -> linked-meter Resolve ->
+  // TenantRef path end-to-end in the browser. (The tenant-context SSE endpoint keeps its
+  // own coverage in internal/core/stream.go + auth_test.go; the debug stream panel that
+  // used to sit on this screen was removed in the Meter home pass.)
   await expect(page.getByTestId("authenticated-shell")).toBeVisible();
   await expect(page.getByTestId("tenant-badge")).toContainText("tenant dev-1");
+  await expect(page.getByTestId("meter-home")).toBeVisible();
   const shell = page.getByTestId("authenticated-shell");
   await expect(shell.getByText("account dev-1")).toBeVisible();
   await expect(shell.getByText("parent team-a")).toBeVisible();
 
-  // Open the authenticated SSE stream and assert tenant-context frames arrive, each
-  // carrying the resolved tenant identity, and the stream terminates ("done").
-  const panel = page.getByTestId("stream-panel");
-  await panel.getByRole("button", { name: "Open stream" }).click();
-
-  const log = page.getByTestId("stream-log");
-  await expect(log).toBeVisible();
-  await expect(log).toContainText("freerouter.session");
-  await expect(log).toContainText("dev-1/team-a");
-
-  // The seeded stream emits a bounded 3-frame sequence (#0..#2) then [DONE].
-  await expect(log).toContainText("#0");
-  await expect(log).toContainText("#2");
-  await expect(panel).toContainText("status done");
+  // The wallet balance reads out from GET /credits (the number the linked ledger owns).
+  await expect(page.getByTestId("meter-balance")).toBeVisible();
 });
 
 test("an unknown key is rejected by the linked resolver, not a local table", async ({ page }) => {

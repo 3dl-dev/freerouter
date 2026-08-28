@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/3dl-dev/freerouter/internal/adapter"
+	"github.com/3dl-dev/freerouter/internal/canonical"
 )
 
 // embeddings.go adds DeepInfra's OPTIONAL adapter.EmbeddingsProvider capability: an
@@ -53,8 +54,8 @@ func embeddingModels() []adapter.Model {
 	out := make([]adapter.Model, 0, len(curatedEmbeddingModels))
 	for _, e := range curatedEmbeddingModels {
 		out = append(out, adapter.Model{
-			ID:            Slug + "/" + e.id, // author/slug catalog id, consistent with the chat catalog (freerouter-45f)
-			CanonicalSlug: Slug + "/" + e.id,
+			ID:            canonical.Resolve(e.id), // shared canonical author/slug (freerouter-45f + coalescing)
+			CanonicalSlug: canonical.Resolve(e.id),
 			Egress:        e.id, // vendor-native wire id POSTed at /embeddings (BAAI/bge-…)
 			Name:          e.name,
 			ContextLength: e.contextLen,

@@ -680,60 +680,105 @@ a.fr-badge:hover {
 }
 
 /* ── Catalog grid + model cards ─────────────────────────────────────────── */
-.fr-catalog-grid {
+/* ── Catalog as a statement (design "Meter" P2): a scannable, column-aligned model list ── */
+.fr-modeltable {
   margin-top: 1.25rem;
-  display: grid;
-  gap: 0.85rem;
-  grid-template-columns: repeat(auto-fill, minmax(272px, 1fr));
+  border: 1px solid var(--fr-border);
+  border-radius: var(--fr-radius-sm);
+  overflow: hidden;
+  background: var(--fr-surface-2);
 }
-
-.fr-model-card {
+/* Shared column grid for the header and every row. */
+.fr-modeltable__head,
+.fr-model-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8.5rem 5.5rem 12rem;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 1rem;
+}
+.fr-modeltable__head {
+  font-family: var(--fr-mono);
+  font-size: 0.64rem;
+  text-transform: uppercase;
+  letter-spacing: 0.11em;
+  color: var(--fr-text-dim);
+  background: color-mix(in srgb, var(--fr-surface-3) 55%, transparent);
+  border-bottom: 1px solid var(--fr-border);
+}
+.fr-model-row {
+  width: 100%;
   text-align: left;
   cursor: pointer;
-  padding: 1.1rem;
+  border: 0;
+  border-top: 1px solid var(--fr-border);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  transition: background 0.12s ease;
+}
+.fr-modeltable__head + .fr-model-row {
+  border-top: 0;
+}
+.fr-model-row:hover {
+  background: var(--fr-accent-softer);
+}
+.fr-model-row:focus-visible {
+  outline: none;
+  background: var(--fr-accent-soft);
+  box-shadow: inset 3px 0 0 var(--fr-accent);
+}
+.fr-model-row__main {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  border-radius: var(--fr-radius);
-  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
-  overflow: hidden;
+  gap: 0.15rem;
+  min-width: 0;
 }
-.fr-model-card::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 2px;
-  background: linear-gradient(90deg, var(--fr-accent), transparent 65%);
-  opacity: 0;
-  transition: opacity 0.14s ease;
-}
-.fr-model-card:hover {
-  transform: translateY(-3px);
-  border-color: var(--fr-accent-line);
-  box-shadow: var(--fr-shadow-lg);
-}
-.fr-model-card:hover::before {
-  opacity: 1;
-}
-.fr-model-card:focus-visible {
-  outline: none;
-  border-color: var(--fr-accent);
-  box-shadow: 0 0 0 3px var(--fr-accent-ring);
-}
-.fr-model-card__name {
-  font-weight: 650;
-  font-size: 0.98rem;
+.fr-model-row__name {
+  font-weight: 600;
+  font-size: 0.95rem;
   letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.fr-model-card__id {
-  font-size: 0.75rem;
+.fr-model-row__id {
+  font-size: 0.72rem;
   color: var(--fr-text-dim);
   font-family: var(--fr-mono);
-  word-break: break-all;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.fr-model-card__price {
-  align-self: flex-start;
-  margin-top: auto;
+.fr-model-row__cell {
+  min-width: 0;
+}
+.fr-model-row__num {
+  font-family: var(--fr-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.82rem;
+  text-align: right;
+  white-space: nowrap;
+}
+.fr-model-row__num.fr-accent-num {
+  color: var(--fr-accent-text);
+}
+/* Narrow: drop to two columns (model + price), tuck provider/context under the name. */
+@media (max-width: 680px) {
+  .fr-modeltable__head {
+    display: none;
+  }
+  .fr-model-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0.35rem;
+  }
+  .fr-model-row__cell:not(.fr-accent-num) {
+    grid-column: 1;
+    text-align: left;
+  }
+  .fr-model-row__num:not(.fr-accent-num) {
+    text-align: left;
+  }
 }
 
 /* Inline comparison bars (dependency-free SVG). */
@@ -795,4 +840,149 @@ a.fr-badge:hover {
 *::-webkit-scrollbar-thumb:hover {
   background: var(--fr-text-faint);
   background-clip: content-box;
+}
+
+/* ── Meter home (design "Meter" P1/P3): the shell opens on the reading ─────── */
+/* The meter face — the balance as an instrument readout, not a dashboard card. */
+.fr-meter {
+  position: relative;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--fr-surface) 100%, white 2%), var(--fr-surface));
+  border: 1px solid var(--fr-border);
+  border-radius: var(--fr-radius);
+  box-shadow: var(--fr-shadow);
+  padding: 1.5rem 1.5rem 1.6rem;
+  /* a hairline instrument bezel along the top edge — the live wire */
+  border-top: 2px solid var(--fr-accent);
+}
+.fr-meter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.fr-meter-readout {
+  margin-top: 0.9rem;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.9rem;
+}
+.fr-meter-num {
+  font-family: var(--fr-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: clamp(2.1rem, 6vw, 3.1rem);
+  letter-spacing: -0.02em;
+  line-height: 1;
+  color: var(--fr-text);
+}
+.fr-meter-unit {
+  font-family: var(--fr-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  color: var(--fr-text-dim);
+}
+.fr-meter-actions {
+  margin-top: 1.25rem;
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+/* Rubber-stamp status — the needle's verdict, spent sparingly. */
+.fr-stamp {
+  display: inline-block;
+  font-family: var(--fr-mono);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 0.2rem 0.5rem;
+  border-radius: 3px;
+  border: 1.5px solid currentColor;
+  transform: rotate(-1.5deg);
+}
+.fr-stamp-ok {
+  color: var(--fr-ok);
+  background: color-mix(in srgb, var(--fr-ok) 9%, transparent);
+}
+.fr-stamp-hot {
+  color: var(--fr-signal);
+  background: color-mix(in srgb, var(--fr-signal) 9%, transparent);
+}
+
+/* Statement panel — a document ledger of term → definition rows (the lineage/tree). */
+.fr-panel {
+  border: 1px solid var(--fr-border);
+  border-radius: var(--fr-radius-sm);
+  overflow: hidden;
+  background: var(--fr-surface-2);
+}
+.fr-panel-row {
+  display: grid;
+  grid-template-columns: 210px 1fr;
+  gap: 0;
+  border-top: 1px solid var(--fr-border);
+  align-items: baseline;
+}
+.fr-panel-row:first-child {
+  border-top: 0;
+}
+.fr-panel-term {
+  padding: 0.8rem 1rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  border-right: 1px solid var(--fr-border);
+  background: color-mix(in srgb, var(--fr-surface-3) 60%, transparent);
+}
+.fr-panel-term small {
+  display: block;
+  font-family: var(--fr-mono);
+  font-size: 0.66rem;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: var(--fr-text-dim);
+  margin-top: 0.2rem;
+  text-transform: none;
+}
+.fr-panel-def {
+  padding: 0.8rem 1rem;
+  font-size: 0.92rem;
+  color: var(--fr-text-dim);
+}
+.fr-panel-def .fr-mono {
+  color: var(--fr-text);
+}
+@media (max-width: 620px) {
+  .fr-panel-row {
+    grid-template-columns: 1fr;
+  }
+  .fr-panel-term {
+    border-right: 0;
+    border-bottom: 1px solid var(--fr-border);
+  }
+}
+
+/* Recent-readings sparkbars — each bar is one request's settled cost. Real readings. */
+.fr-sparkbars {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 64px;
+  padding: 0.4rem 0.1rem 0;
+  border-bottom: 1px solid var(--fr-border);
+}
+.fr-sparkbar {
+  flex: 1 1 0;
+  min-width: 4px;
+  max-width: 22px;
+  background: var(--fr-accent);
+  border-radius: 2px 2px 0 0;
+  opacity: 0.82;
+  transition: opacity 0.12s ease;
+}
+.fr-sparkbar:hover {
+  opacity: 1;
 }

@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/3dl-dev/freerouter/internal/adapter"
+	"github.com/3dl-dev/freerouter/internal/canonical"
 )
 
 // This file is freerouter's CURATED Bedrock catalog. Unlike an OpenAI-list vendor, Bedrock
@@ -27,8 +28,9 @@ import (
 // modelId (a cross-region inference-profile id for the us.* families), context window, the
 // per-MTok list rates, and capability flags used to shape the oracle Model.
 type modelSeed struct {
-	slug              string   // freerouter model slug (namespaced as bedrock/<slug>)
-	bedrockID         string   // upstream Converse modelId (the id sent to AWS)
+	slug              string   // legacy bedrock-facing slug (kept for bedrockIDFor back-compat)
+	canonical         string   // SHARED canonical author/slug — the catalog id, coalesces with other vendors/peers serving the same model
+	bedrockID         string   // upstream Converse modelId (the id sent to AWS) — the Egress wire id
 	name              string   // catalog display name
 	contextWindow     int      // max context window (tokens)
 	inputPerMTok      float64  // USD per million input tokens (list price)
@@ -45,22 +47,22 @@ type modelSeed struct {
 var seeds = []modelSeed{
 	// Anthropic Claude family — served on Bedrock only via us.* cross-region inference
 	// profiles (the us. prefix is mandatory; there is no in-region on-demand endpoint).
-	{slug: "claude-opus-4-8", bedrockID: "us.anthropic.claude-opus-4-8", name: "Claude Opus 4.8", contextWindow: 200000, inputPerMTok: 5.00, outputPerMTok: 25.00, cacheReadPerMTok: 0.50, cacheWritePerMTok: 6.25, inputModalities: []string{"text", "image"}, tools: true},
-	{slug: "claude-opus-4-7", bedrockID: "us.anthropic.claude-opus-4-7", name: "Claude Opus 4.7", contextWindow: 200000, inputPerMTok: 5.00, outputPerMTok: 25.00, cacheReadPerMTok: 0.50, cacheWritePerMTok: 6.25, inputModalities: []string{"text", "image"}, tools: true},
-	{slug: "claude-opus-4-6", bedrockID: "us.anthropic.claude-opus-4-6-v1", name: "Claude Opus 4.6", contextWindow: 200000, inputPerMTok: 5.00, outputPerMTok: 25.00, cacheReadPerMTok: 0.50, cacheWritePerMTok: 6.25, inputModalities: []string{"text", "image"}, tools: true},
-	{slug: "claude-sonnet-5", bedrockID: "us.anthropic.claude-sonnet-5", name: "Claude Sonnet 5", contextWindow: 200000, inputPerMTok: 2.00, outputPerMTok: 10.00, cacheReadPerMTok: 0.20, cacheWritePerMTok: 2.50, inputModalities: []string{"text", "image"}, tools: true},
-	{slug: "claude-sonnet-4-6", bedrockID: "us.anthropic.claude-sonnet-4-6", name: "Claude Sonnet 4.6", contextWindow: 200000, inputPerMTok: 3.00, outputPerMTok: 15.00, cacheReadPerMTok: 0.30, cacheWritePerMTok: 3.75, inputModalities: []string{"text", "image"}, tools: true},
-	{slug: "claude-haiku-4-5", bedrockID: "us.anthropic.claude-haiku-4-5-20251001-v1:0", name: "Claude Haiku 4.5", contextWindow: 200000, inputPerMTok: 1.00, outputPerMTok: 5.00, cacheReadPerMTok: 0.10, cacheWritePerMTok: 1.25, inputModalities: []string{"text", "image"}, tools: true},
+	{slug: "claude-opus-4-8", canonical: "anthropic/claude-opus-4-8", bedrockID: "us.anthropic.claude-opus-4-8", name: "Claude Opus 4.8", contextWindow: 200000, inputPerMTok: 5.00, outputPerMTok: 25.00, cacheReadPerMTok: 0.50, cacheWritePerMTok: 6.25, inputModalities: []string{"text", "image"}, tools: true},
+	{slug: "claude-opus-4-7", canonical: "anthropic/claude-opus-4-7", bedrockID: "us.anthropic.claude-opus-4-7", name: "Claude Opus 4.7", contextWindow: 200000, inputPerMTok: 5.00, outputPerMTok: 25.00, cacheReadPerMTok: 0.50, cacheWritePerMTok: 6.25, inputModalities: []string{"text", "image"}, tools: true},
+	{slug: "claude-opus-4-6", canonical: "anthropic/claude-opus-4-6", bedrockID: "us.anthropic.claude-opus-4-6-v1", name: "Claude Opus 4.6", contextWindow: 200000, inputPerMTok: 5.00, outputPerMTok: 25.00, cacheReadPerMTok: 0.50, cacheWritePerMTok: 6.25, inputModalities: []string{"text", "image"}, tools: true},
+	{slug: "claude-sonnet-5", canonical: "anthropic/claude-sonnet-5", bedrockID: "us.anthropic.claude-sonnet-5", name: "Claude Sonnet 5", contextWindow: 200000, inputPerMTok: 2.00, outputPerMTok: 10.00, cacheReadPerMTok: 0.20, cacheWritePerMTok: 2.50, inputModalities: []string{"text", "image"}, tools: true},
+	{slug: "claude-sonnet-4-6", canonical: "anthropic/claude-sonnet-4-6", bedrockID: "us.anthropic.claude-sonnet-4-6", name: "Claude Sonnet 4.6", contextWindow: 200000, inputPerMTok: 3.00, outputPerMTok: 15.00, cacheReadPerMTok: 0.30, cacheWritePerMTok: 3.75, inputModalities: []string{"text", "image"}, tools: true},
+	{slug: "claude-haiku-4-5", canonical: "anthropic/claude-haiku-4-5", bedrockID: "us.anthropic.claude-haiku-4-5-20251001-v1:0", name: "Claude Haiku 4.5", contextWindow: 200000, inputPerMTok: 1.00, outputPerMTok: 5.00, cacheReadPerMTok: 0.10, cacheWritePerMTok: 1.25, inputModalities: []string{"text", "image"}, tools: true},
 
 	// Amazon Nova family.
-	{slug: "nova-pro", bedrockID: "amazon.nova-pro-v1:0", name: "Amazon Nova Pro", contextWindow: 300000, inputPerMTok: 0.80, outputPerMTok: 3.20, cacheReadPerMTok: 0.20, cacheWritePerMTok: 1.00, inputModalities: []string{"text", "image"}, tools: true},
-	{slug: "nova-lite", bedrockID: "amazon.nova-lite-v1:0", name: "Amazon Nova Lite", contextWindow: 300000, inputPerMTok: 0.06, outputPerMTok: 0.24, inputModalities: []string{"text", "image"}, tools: true},
-	{slug: "nova-micro", bedrockID: "amazon.nova-micro-v1:0", name: "Amazon Nova Micro", contextWindow: 128000, inputPerMTok: 0.035, outputPerMTok: 0.14, inputModalities: []string{"text"}, tools: true},
+	{slug: "nova-pro", canonical: "amazon/nova-pro", bedrockID: "amazon.nova-pro-v1:0", name: "Amazon Nova Pro", contextWindow: 300000, inputPerMTok: 0.80, outputPerMTok: 3.20, cacheReadPerMTok: 0.20, cacheWritePerMTok: 1.00, inputModalities: []string{"text", "image"}, tools: true},
+	{slug: "nova-lite", canonical: "amazon/nova-lite", bedrockID: "amazon.nova-lite-v1:0", name: "Amazon Nova Lite", contextWindow: 300000, inputPerMTok: 0.06, outputPerMTok: 0.24, inputModalities: []string{"text", "image"}, tools: true},
+	{slug: "nova-micro", canonical: "amazon/nova-micro", bedrockID: "amazon.nova-micro-v1:0", name: "Amazon Nova Micro", contextWindow: 128000, inputPerMTok: 0.035, outputPerMTok: 0.14, inputModalities: []string{"text"}, tools: true},
 
-	// Open-weight models served through Bedrock Converse.
-	{slug: "llama-3.3-70b", bedrockID: "us.meta.llama3-3-70b-instruct-v1:0", name: "Llama 3.3 70B Instruct", contextWindow: 128000, inputPerMTok: 0.72, outputPerMTok: 0.72, inputModalities: []string{"text"}, tools: true},
-	{slug: "deepseek-r1", bedrockID: "us.deepseek.r1-v1:0", name: "DeepSeek-R1", contextWindow: 128000, inputPerMTok: 1.35, outputPerMTok: 5.40, inputModalities: []string{"text"}, tools: false},
-	{slug: "qwen3-32b", bedrockID: "qwen.qwen3-32b-v1:0", name: "Qwen3 32B", contextWindow: 131072, inputPerMTok: 0.20, outputPerMTok: 0.60, inputModalities: []string{"text"}, tools: true},
+	// Open-weight models served through Bedrock Converse (canonical ids coalesce with DeepInfra & peers).
+	{slug: "llama-3.3-70b", canonical: "meta-llama/llama-3.3-70b-instruct", bedrockID: "us.meta.llama3-3-70b-instruct-v1:0", name: "Llama 3.3 70B Instruct", contextWindow: 128000, inputPerMTok: 0.72, outputPerMTok: 0.72, inputModalities: []string{"text"}, tools: true},
+	{slug: "deepseek-r1", canonical: "deepseek-ai/deepseek-r1", bedrockID: "us.deepseek.r1-v1:0", name: "DeepSeek-R1", contextWindow: 128000, inputPerMTok: 1.35, outputPerMTok: 5.40, inputModalities: []string{"text"}, tools: false},
+	{slug: "qwen3-32b", canonical: "qwen/qwen3-32b", bedrockID: "qwen.qwen3-32b-v1:0", name: "Qwen3 32B", contextWindow: 131072, inputPerMTok: 0.20, outputPerMTok: 0.60, inputModalities: []string{"text"}, tools: true},
 }
 
 // bedrockIDFor resolves a request model id to the upstream Bedrock modelId. It accepts either
@@ -87,7 +89,7 @@ func bedrockIDFor(model string) string {
 func curatedModels() []adapter.Model {
 	out := make([]adapter.Model, 0, len(seeds))
 	for _, s := range seeds {
-		id := Slug + "/" + s.slug
+		id := canonical.Resolve(s.canonical) // shared canonical author/slug — coalesces across vendors/peers
 		supported := []string{"max_tokens", "temperature", "top_p", "stop", "stream"}
 		if s.tools {
 			supported = append(supported, "tools", "tool_choice")
@@ -106,6 +108,7 @@ func curatedModels() []adapter.Model {
 		out = append(out, adapter.Model{
 			ID:            id,
 			CanonicalSlug: id,
+			Egress:        s.bedrockID, // vendor-native WIRE id (Converse modelId); routing POSTs this, not the canonical catalog id
 			HuggingFaceID: nil,
 			Name:          s.name,
 			ContextLength: s.contextWindow,

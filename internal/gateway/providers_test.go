@@ -37,8 +37,8 @@ import (
 
 const (
 	deepinfraKey     = "di-sk-test-operator"
-	deepInfraModelID = "deepinfra/meta-llama/Meta-Llama-3.1-8B-Instruct"
-	bedrockModelID   = "bedrock/claude-opus-4-8"
+	deepInfraModelID = "meta-llama/Meta-Llama-3.1-8B-Instruct"
+	bedrockModelID   = "anthropic/claude-opus-4-8"
 )
 
 // deepInfraServer stands up a local server speaking DeepInfra's OpenAI-compatible wire: the

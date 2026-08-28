@@ -236,9 +236,9 @@ func TestGroundSource_ModelsMirrorOracleShape(t *testing.T) {
 	for _, m := range models {
 		byID[m.ID] = m
 	}
-	m, ok := byID["deepinfra/"+modelA]
+	m, ok := byID[modelA]
 	if !ok {
-		t.Fatalf("normalized ids = %v, want deepinfra/%s present", keys(byID), modelA)
+		t.Fatalf("normalized ids = %v, want canonical %s present", keys(byID), modelA)
 	}
 	// The curated embedding models are present with a non-zero input list price (never "0").
 	for _, em := range embeddingModels() {
