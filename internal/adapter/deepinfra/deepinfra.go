@@ -31,7 +31,9 @@ import (
 	"github.com/3dl-dev/freerouter/internal/canonical"
 )
 
-// Slug is this vendor's routing id (oracle §1.4 provider slug; author prefix in model ids).
+// Slug is this vendor's routing id (oracle §1.4 provider slug) and the vendor a credential is
+// resolved under at egress. It is NOT the author prefix of a model id: model ids are namespaced by
+// AUTHOR (meta-llama, qwen, …), never by the serving vendor, so never join the two (freerouter-e36).
 const Slug = "deepinfra"
 
 // DefaultBaseURL is DeepInfra's OpenAI-compatible root. Note the /v1/openai prefix: chat

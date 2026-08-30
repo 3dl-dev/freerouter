@@ -231,3 +231,19 @@ func handleProviders(w http.ResponseWriter, _ *http.Request, cfg *Config) {
 	}
 	writeJSON(w, http.StatusOK, providersResponse{Data: out})
 }
+
+// handleProviderModelCounts serves GET /api/v1/providers/model-counts — a freerouter-NATIVE
+// (non-oracle) side surface returning {"data": {<vendor slug>: <distinct model count>}}. It is
+// kept OFF the oracle /providers item so that surface stays drop-in-parseable byte-for-byte; the
+// web directory joins these counts to /providers by slug. The count is server-computed from the
+// endpoint index because it cannot be derived client-side: a model id is namespaced by AUTHOR,
+// not by the serving vendor, so an author-prefix join always reads 0 (freerouter-e36).
+func handleProviderModelCounts(w http.ResponseWriter, _ *http.Request, cfg *Config) {
+	counts := map[string]int{}
+	if cfg.Catalog != nil {
+		counts = cfg.Catalog.ModelCountsByVendor()
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Data map[string]int `json:"data"`
+	}{Data: counts})
+}

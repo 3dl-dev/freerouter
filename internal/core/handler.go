@@ -485,6 +485,13 @@ func NewHandler(cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/v1/providers", providers)
 	mux.HandleFunc("GET /providers", providers)
 
+	// Per-vendor model counts (freerouter-NATIVE, non-oracle): keeps the model count OFF the
+	// oracle /providers item so that surface stays drop-in-parseable, while the web directory
+	// joins these counts by slug. The count can't be derived client-side (freerouter-e36).
+	mux.HandleFunc("GET /api/v1/providers/model-counts", func(w http.ResponseWriter, r *http.Request) {
+		handleProviderModelCounts(w, r, &cfg)
+	})
+
 	return mux
 }
 

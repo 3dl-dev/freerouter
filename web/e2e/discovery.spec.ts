@@ -95,14 +95,25 @@ test("discovery: the per-model provider-comparison table shows >1 provider with 
   await expect(altRow.getByTestId("endpoint-throughput")).toContainText("tok/s");
 });
 
-test("discovery: the provider directory lists the distinct providers", async ({ page }) => {
+test("discovery: the provider directory lists the distinct providers with correct model counts", async ({
+  page,
+}) => {
   await signIn(page);
   await page.getByTestId("discovery-tab-providers").click();
   await expect(page.getByTestId("provider-directory")).toBeVisible();
 
   await expect(page.getByTestId("provider-row").first()).toBeVisible();
-  await expect(page.locator('[data-testid="provider-row"][data-slug="groq"]')).toBeVisible();
-  await expect(page.locator('[data-testid="provider-row"][data-slug="altvendor"]')).toBeVisible();
+  const groqRow = page.locator('[data-testid="provider-row"][data-slug="groq"]');
+  const altRow = page.locator('[data-testid="provider-row"][data-slug="altvendor"]');
+  await expect(groqRow).toBeVisible();
+  await expect(altRow).toBeVisible();
+
+  // The model count is SERVER-computed from the endpoint index, not an author-prefix join
+  // (freerouter-e36). groq serves the one seeded model; altvendor CO-SERVES that same model id
+  // AND its own mini-8b — so it must read "2 models". The old author-prefix logic undercounted it
+  // to 1 because "groq/llama-3.3-70b-versatile" has author "groq", never "altvendor".
+  await expect(groqRow.getByTestId("provider-modelcount")).toContainText("1 model");
+  await expect(altRow.getByTestId("provider-modelcount")).toContainText("2 models");
 });
 
 test("discovery: the rankings view ranks endpoints by a labeled metric", async ({ page }) => {

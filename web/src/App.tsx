@@ -14,6 +14,7 @@ import {
   getModelEndpoints,
   getModels,
   getProviders,
+  getProviderModelCounts,
   getSession,
   getSettings,
   getUsage,
@@ -2288,21 +2289,24 @@ function DiscoveryView({ onPickModel }: { onPickModel: (modelID: string) => void
 }
 
 // ProviderDirectory lists the distinct providers on this gateway (GET /providers) with their
-// catalog-model count and any policy/location metadata the descriptor carries. The model count
-// is derived client-side from GET /models by provider namespace — honest about being a catalog
-// count, not a traffic figure.
+// catalog-model count and any policy/location metadata the descriptor carries. The model count is
+// SERVER-computed (GET /providers/model-counts, keyed by vendor slug) from the endpoint index —
+// honest about being a catalog count, not a traffic figure. It is a separate fetch on purpose so
+// the oracle /providers item stays drop-in-parseable. It is NOT derived client-side: a model id is
+// namespaced by AUTHOR, not by the serving vendor, so an author-prefix join always reads 0
+// (freerouter-e36).
 function ProviderDirectory() {
   const [providers, setProviders] = useState<ProviderDirEntry[] | null>(null);
-  const [models, setModels] = useState<Model[] | null>(null);
+  const [counts, setCounts] = useState<Record<string, number>>({});
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
-    Promise.all([getProviders(), getModels().catch(() => [] as Model[])])
-      .then(([ps, ms]) => {
+    Promise.all([getProviders(), getProviderModelCounts().catch(() => ({}) as Record<string, number>)])
+      .then(([ps, cs]) => {
         if (!live) return;
         setProviders(ps);
-        setModels(ms);
+        setCounts(cs);
       })
       .catch((e) => {
         if (live) setError((e as Error).message);
@@ -2311,11 +2315,6 @@ function ProviderDirectory() {
       live = false;
     };
   }, []);
-
-  const modelCount = useCallback(
-    (slug: string) => (models ?? []).filter((m) => providerOf(m.id) === slug).length,
-    [models],
-  );
 
   return (
     <div className="fr-card" data-testid="provider-directory">
@@ -2366,7 +2365,7 @@ function ProviderDirectory() {
               </code>
               <div className="fr-row" style={{ flexWrap: "wrap", marginTop: "0.2rem" }}>
                 <span className="fr-badge" data-testid="provider-modelcount">
-                  {modelCount(p.slug)} model{modelCount(p.slug) === 1 ? "" : "s"}
+                  {counts[p.slug] ?? 0} model{(counts[p.slug] ?? 0) === 1 ? "" : "s"}
                 </span>
                 {p.headquarters && <span className="fr-badge">HQ {p.headquarters}</span>}
                 {p.datacenters && p.datacenters.length > 0 && (

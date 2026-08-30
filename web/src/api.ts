@@ -442,6 +442,17 @@ export async function getProviders(): Promise<ProviderDirEntry[]> {
   return ((await r.json()) as { data: ProviderDirEntry[] }).data ?? [];
 }
 
+// getProviderModelCounts reads the freerouter-NATIVE per-vendor model count map ({slug: count}).
+// It is a SEPARATE surface from GET /providers on purpose: the oracle /providers item stays
+// drop-in-parseable (no extra field), and the directory joins this map by slug. The count is
+// server-computed from the endpoint index — it CANNOT be derived client-side, because a model id
+// is namespaced by AUTHOR (meta-llama, amazon…), never by the serving vendor (freerouter-e36).
+export async function getProviderModelCounts(): Promise<Record<string, number>> {
+  const r = await fetch("/api/v1/providers/model-counts");
+  if (!r.ok) throw new Error(`provider model counts read failed (${r.status})`);
+  return ((await r.json()) as { data: Record<string, number> }).data ?? {};
+}
+
 // ─── Config-driven branding (freerouter-ad9) ───────────────────────────────────
 //
 // Branding is OPTIONAL, public DISPLAY metadata the operator sets to skin the product

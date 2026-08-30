@@ -307,6 +307,25 @@ func (c *Catalog) Providers() []adapter.ProviderDescriptor {
 	return out
 }
 
+// ModelCountsByVendor returns, per vendor slug, the number of DISTINCT model ids that vendor
+// serves an endpoint for. It is the honest source for the provider directory's per-vendor model
+// count (GET /providers), which CANNOT be derived from the model-id author prefix — a model id is
+// namespaced by its AUTHOR (meta-llama, amazon, …), never by the serving vendor (deepinfra,
+// bedrock), so the two never join. This counts the actual endpoint index instead. Read-only.
+func (c *Catalog) ModelCountsByVendor() map[string]int {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	counts := make(map[string]int)
+	for _, id := range c.order {
+		for _, ep := range c.byModel[id].list {
+			// One endpoint per (vendor, modelID) — the register path dedups on Key — so each
+			// endpoint in a model's list is a distinct model for its vendor.
+			counts[ep.Vendor]++
+		}
+	}
+	return counts
+}
+
 // Models returns the aggregate normalized catalog (oracle GET /models data[]) — exactly one
 // row per model id (the canonical, first-registered model), in first-registration order.
 // Coexisting vendor endpoints for the same id collapse to that single row here; the per-

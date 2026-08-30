@@ -124,9 +124,13 @@ func TestModelEndpoints_UnknownAndStub(t *testing.T) {
 // TestProviders_DirectoryAndStub asserts /providers lists the distinct vendors and that a stub
 // gateway serves a well-formed empty envelope (not a 404).
 func TestProviders_DirectoryAndStub(t *testing.T) {
+	// vendor-a serves TWO distinct models; vendor-b serves one. Author prefixes ("author-x/…")
+	// deliberately DIFFER from the vendor slugs so the count can only be right if it comes from the
+	// endpoint index, never an author-prefix join (freerouter-e36).
 	cat := fbCatalog(t,
-		&fakeProvider{vendor: "vendor-a", modelID: "a/m"},
-		&fakeProvider{vendor: "vendor-b", modelID: "b/m"},
+		&fakeProvider{vendor: "vendor-a", modelID: "author-x/m1"},
+		&fakeProvider{vendor: "vendor-a", modelID: "author-y/m2"},
+		&fakeProvider{vendor: "vendor-b", modelID: "author-z/m"},
 	)
 	srv := httptest.NewServer(core.NewHandler(core.Config{Catalog: cat}))
 	defer srv.Close()
@@ -140,6 +144,16 @@ func TestProviders_DirectoryAndStub(t *testing.T) {
 	getInto(t, srv.URL+"/api/v1/providers", "", &out)
 	if len(out.Data) != 2 {
 		t.Fatalf("providers = %+v, want 2 distinct", out.Data)
+	}
+	// /providers stays oracle-pure (no model_count field); the count lives on the freerouter-native
+	// side endpoint, keyed by vendor slug and sourced from the endpoint index.
+	var counts struct {
+		Data map[string]int `json:"data"`
+	}
+	getInto(t, srv.URL+"/api/v1/providers/model-counts", "", &counts)
+	if counts.Data["vendor-a"] != 2 || counts.Data["vendor-b"] != 1 {
+		t.Fatalf("model-counts = %v, want vendor-a:2 vendor-b:1 (from the endpoint index, not the "+
+			"author prefix)", counts.Data)
 	}
 
 	stub := httptest.NewServer(core.NewHandler(core.Config{}))

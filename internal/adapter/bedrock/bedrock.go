@@ -38,8 +38,10 @@ import (
 	"github.com/3dl-dev/freerouter/internal/adapter"
 )
 
-// Slug is this vendor's routing id (oracle §1.4 provider slug; the author prefix in model ids
-// and the vendor a credential is resolved under at egress).
+// Slug is this vendor's routing id (oracle §1.4 provider slug) and the vendor a credential is
+// resolved under at egress. It is NOT the author prefix of a model id: Bedrock serves author-
+// namespaced ids (anthropic/…, amazon/…, meta-llama/…), never bedrock/…, so never join the two
+// (freerouter-e36).
 const Slug = "bedrock"
 
 // DefaultRegion is used when the New config carries no region and AWS_REGION is unset.
