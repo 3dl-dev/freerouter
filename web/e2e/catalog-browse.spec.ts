@@ -28,7 +28,7 @@ import { expect, test } from "@playwright/test";
 
 // The provider-flagged seeded key (cmd/e2egateway/onboard.go): signing in with it reaches
 // the in-app onboarding form as a provider (the supply side).
-const PROVIDER_KEY = "forge-sk-11111111111111111111111111111111";
+const PROVIDER_KEY = "fr-sk-11111111111111111111111111111111";
 
 // The pre-seeded (skill-onboarded) groq vendor's model — always in the catalog at boot.
 const SEEDED_MODEL = "groq/llama-3.3-70b-versatile";
@@ -73,6 +73,8 @@ test("0.2 browse: a tenant browses the real catalog, opens a model detail, and l
   await page.getByTestId("tab-signup").click();
   await page.getByTestId("signup-name").fill("Catalog Buyer");
   await page.getByTestId("signup-submit").click();
+  // Capture the one-time key on the reveal step, then continue into the shell.
+  await page.getByTestId("signup-continue").click();
   await expect(page.getByTestId("authenticated-shell")).toBeVisible();
 
   await page.getByRole("button", { name: "Usage" }).click();

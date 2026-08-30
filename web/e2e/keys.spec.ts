@@ -9,7 +9,7 @@ import { expect, test } from "@playwright/test";
 
 // devKey is the seeded forge Bearer key on the dev-1 leaf (matches the Go harness). Every tenant
 // gets the Keys + Settings tabs.
-const DEV_KEY = "forge-sk-0123456789abcdef0123456789abcdef";
+const DEV_KEY = "fr-sk-0123456789abcdef0123456789abcdef";
 
 // A unique key name per run keeps the flow independent of any residue in the process-local store.
 const KEY_NAME = `ci-bot-e2e-${Date.now()}`;
@@ -38,7 +38,7 @@ test("Keys: create a named key (shown once), list it, disable and delete it", as
   const banner = page.getByTestId("apikey-fresh");
   await expect(banner).toBeVisible();
   const secret = (await page.getByTestId("apikey-fresh-secret").textContent())?.trim() ?? "";
-  expect(secret.startsWith("forge-sk-")).toBeTruthy();
+  expect(secret.startsWith("fr-sk-")).toBeTruthy();
 
   // The key is now listed by NAME in the table (read back through GET /api/v1/keys).
   const table = page.getByTestId("apikeys-table");
@@ -76,9 +76,10 @@ test("Settings: save a default data-policy and see it persist", async ({ page })
   await page.getByTestId("settings-save").click();
   await expect(page.getByTestId("settings-notice")).toBeVisible();
 
-  // Reload, sign back in, reopen Settings — the saved default is read back (server-side state).
+  // Reload, reopen Settings — the saved default is read back (server-side state). The durable
+  // sign-in survives the reload: the persisted key auto-restores the session, no re-sign-in.
   await page.reload();
-  await signIn(page);
+  await expect(page.getByTestId("authenticated-shell")).toBeVisible();
   await page.getByTestId("tab-settings").click();
   await expect(page.getByTestId("settings-data-collection")).toHaveValue("deny");
   await expect(page.getByTestId("settings-provider")).toContainText("price");

@@ -9,7 +9,7 @@ import { expect, test } from "@playwright/test";
 
 // devKey is the seeded forge Bearer key on the dev-1 leaf (matches the Go harness). It is a
 // plain consumer tenant — the Keys tab is available to every tenant, not just providers.
-const DEV_KEY = "forge-sk-0123456789abcdef0123456789abcdef";
+const DEV_KEY = "fr-sk-0123456789abcdef0123456789abcdef";
 
 // The vendor the seeded catalog onboarded (cmd/e2egateway registers the groq adapter). The
 // Keys dropdown derives its options from the live catalog, so "groq" is selectable.
@@ -47,10 +47,10 @@ test("BYOK: a tenant adds a provider key and sees the vendor listed, never the s
   await expect(page.getByTestId("byok-key")).toHaveValue("");
 
   // Reloading and returning to the tab still lists the vendor (server-side state via the seam),
-  // and still never the secret.
+  // and still never the secret. The durable sign-in survives the reload: the persisted key
+  // auto-restores the session, so the shell comes back without re-pasting the key.
   await page.reload();
-  await page.getByTestId("key-input").fill(DEV_KEY);
-  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByTestId("authenticated-shell")).toBeVisible();
   await page.getByTestId("tab-keys").click();
   await expect(page.getByTestId(`byok-vendor-${VENDOR}`)).toBeVisible();
   await expect(page.locator("body")).not.toContainText(BYO_SECRET);

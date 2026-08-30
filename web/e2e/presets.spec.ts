@@ -8,7 +8,7 @@ import { expect, test } from "@playwright/test";
 // /api/v1/presets persists through the ProductStore and is read back on the next load.
 
 // devKey is the seeded forge Bearer key on the dev-1 leaf (matches the Go harness).
-const DEV_KEY = "forge-sk-0123456789abcdef0123456789abcdef";
+const DEV_KEY = "fr-sk-0123456789abcdef0123456789abcdef";
 
 // A unique preset name per run keeps the flow independent of any residue in the process store.
 const PRESET_NAME = `e2e terse ${Date.now()}`;
@@ -57,8 +57,10 @@ test("Presets: create one in Settings, apply it in the playground, see the confi
   await expect(page.getByTestId("chat-temperature")).toHaveValue(PRESET_TEMP);
 
   // ── The preset persists across a reload (server-side state, not a memory-only form). ──
+  // The durable sign-in also survives the reload: the persisted key auto-restores the
+  // session, so the shell comes back without re-pasting the key.
   await page.reload();
-  await signIn(page);
+  await expect(page.getByTestId("authenticated-shell")).toBeVisible();
   await page.getByTestId("tab-settings").click();
   await expect(page.getByRole("row").filter({ hasText: PRESET_NAME })).toBeVisible();
 });

@@ -21,7 +21,7 @@ import { expect, test, type Page } from "@playwright/test";
 // The seeded dev-1 leaf key (cmd/e2egateway/main.go) — any signed-in tenant reaches the shell.
 // Discovery is pure READs (catalog / endpoints / providers): it runs no chat and meters nothing,
 // so it never perturbs a wallet another spec asserts a balance against.
-const DEV_KEY = "forge-sk-0123456789abcdef0123456789abcdef";
+const DEV_KEY = "fr-sk-0123456789abcdef0123456789abcdef";
 
 // The seeded model both providers serve (groq first-registered = canonical; the alt vendor
 // co-serves it purely to give the comparison table a second row).

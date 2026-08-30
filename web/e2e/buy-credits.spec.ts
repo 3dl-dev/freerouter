@@ -32,6 +32,8 @@ test("buy-credits: a tenant buys credits and the wallet reflects the purchase", 
   await page.getByTestId("tab-signup").click();
   await page.getByTestId("signup-name").fill("Buyer Co");
   await page.getByTestId("signup-submit").click();
+  // Capture the one-time key on the reveal step, then continue into the shell.
+  await page.getByTestId("signup-continue").click();
   await expect(page.getByTestId("authenticated-shell")).toBeVisible();
 
   await page.getByRole("button", { name: "Usage" }).click();
@@ -72,6 +74,8 @@ test("buy-credits: a 503 (Polar unconfigured) shows the clean unavailable state"
   await page.getByTestId("tab-signup").click();
   await page.getByTestId("signup-name").fill("Nopay Co");
   await page.getByTestId("signup-submit").click();
+  // Capture the one-time key on the reveal step, then continue into the shell.
+  await page.getByTestId("signup-continue").click();
   await expect(page.getByTestId("authenticated-shell")).toBeVisible();
 
   await page.getByRole("button", { name: "Usage" }).click();

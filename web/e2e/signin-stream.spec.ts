@@ -14,7 +14,7 @@ import { expect, test } from "@playwright/test";
 // devKey is the seeded forge Bearer key on the dev-1 leaf (matches
 // internal/core/auth_test.go and internal/metertest — one seeded credential across the
 // Go and browser harnesses).
-const DEV_KEY = "forge-sk-0123456789abcdef0123456789abcdef";
+const DEV_KEY = "fr-sk-0123456789abcdef0123456789abcdef";
 
 test("sign-in resolves the seeded tenant and opens on the meter home", async ({ page }) => {
   await page.goto("/");
@@ -49,7 +49,7 @@ test("an unknown key is rejected by the linked resolver, not a local table", asy
   // minted is rejected by the LINKED resolver and surfaces as a sign-in error — the
   // authenticated shell never renders.
   await page.goto("/");
-  await page.getByTestId("key-input").fill("forge-sk-ffffffffffffffffffffffffffffffff");
+  await page.getByTestId("key-input").fill("fr-sk-ffffffffffffffffffffffffffffffff");
   await page.getByRole("button", { name: "Continue" }).click();
 
   await expect(page.getByTestId("signin-error")).toBeVisible();

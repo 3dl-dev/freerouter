@@ -8,10 +8,9 @@ import { expect, test, type Page } from "@playwright/test";
 // to end users either. This spec signs in through a FRESH self-provisioned tenant
 // (isolated from every other spec's seeded key/balance) and walks the landing,
 // catalog, chat, and provider surfaces, asserting the rendered text never says
-// "forge" — with ONE deliberate exception: the literal API-key prefix `forge-sk-`,
-// which is a wire/resolver contract, not copy (see the sign-in placeholder and any
-// minted-key display). That exception is asserted explicitly below, never silently
-// swallowed.
+// "forge" ANYWHERE. Keys now mint as `fr-sk-` (commit 4f489e6), so there is no longer
+// any forge-prefixed value on the product surface — the earlier `forge-sk-` placeholder
+// exception is gone, and the sign-in placeholder is asserted to read `fr-sk-…` below.
 // ─────────────────────────────────────────────────────────────────────────────
 
 // The routable catalog model both this harness and discovery.spec.ts key off of — used
@@ -20,14 +19,12 @@ import { expect, test, type Page } from "@playwright/test";
 const CATALOG_MODEL = "groq/llama-3.3-70b-versatile";
 
 // assertNoForgeCopy reads the whole page's rendered text and fails if "forge" appears
-// anywhere OUTSIDE an actual forge-sk-… key value (the one intentional exception). It
-// strips every forge-sk-<hex> occurrence before scanning, so a real minted key on screen
-// never trips the assertion, while any other stray "forge" — copy, a mis-typed comment
-// artifact, a leftover label — still fails it.
+// anywhere. Minted keys now carry the `fr-sk-` prefix (no "forge" substring), so no
+// stripping is needed — any stray "forge" (copy, a mis-typed comment artifact, a leftover
+// label, or a regressed key prefix) fails the assertion outright.
 async function assertNoForgeCopy(page: Page, surface: string): Promise<void> {
   const bodyText = await page.locator("body").innerText();
-  const withoutKeys = bodyText.replace(/forge-sk-[a-zA-Z0-9]*/gi, "");
-  expect(withoutKeys.toLowerCase(), `leaked "forge" copy on the ${surface} surface`).not.toContain("forge");
+  expect(bodyText.toLowerCase(), `leaked "forge" copy on the ${surface} surface`).not.toContain("forge");
   // No competitor-brand co-opting: "OpenRouter" must never appear in rendered product copy.
   expect(bodyText.toLowerCase(), `leaked "OpenRouter" copy on the ${surface} surface`).not.toContain("openrouter");
 }
@@ -37,8 +34,8 @@ test("no user-visible 'forge' copy on landing, catalog, chat, or provider surfac
   await page.goto("/");
   await expect(page.getByTestId("gateway-health")).toContainText("gateway ok");
 
-  // Sign-in tab — this is the ONE place the intentional forge-sk- placeholder lives.
-  await expect(page.getByTestId("key-input")).toHaveAttribute("placeholder", "forge-sk-…");
+  // Sign-in tab — the placeholder shows the freerouter key shape, never a forge prefix.
+  await expect(page.getByTestId("key-input")).toHaveAttribute("placeholder", "fr-sk-…");
   await assertNoForgeCopy(page, "landing / sign-in");
 
   await page.getByTestId("tab-signup").click();
@@ -51,6 +48,9 @@ test("no user-visible 'forge' copy on landing, catalog, chat, or provider surfac
   await page.getByTestId("tab-signup").click();
   await page.getByTestId("signup-name").fill("Copy Vocab Audit");
   await page.getByTestId("signup-submit").click();
+  // The one-time key is revealed for capture; continue past it into the shell.
+  await expect(page.getByTestId("signup-key")).toBeVisible();
+  await page.getByTestId("signup-continue").click();
   await expect(page.getByTestId("authenticated-shell")).toBeVisible();
 
   // Overview tab: tenant context card + (for a fresh, non-provider tenant) the

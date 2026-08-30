@@ -24,7 +24,7 @@ import { expect, test } from "@playwright/test";
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Seeded forge Bearer key on the dedicated playground leaf (matches cmd/e2egateway).
-const PLAYGROUND_KEY = "forge-sk-55555555555555555555555555555555";
+const PLAYGROUND_KEY = "fr-sk-55555555555555555555555555555555";
 
 // The routable model id the ONBOARDED Groq adapter exposes — the same one dogfood drives.
 const ONBOARDED_MODEL = "groq/llama-3.3-70b-versatile";
@@ -47,7 +47,7 @@ test("epic #7 playground: system prompt + multi-turn history + params reach the 
   await expect(page.getByTestId("tenant-badge")).toContainText("tenant playground-e2e");
 
   // ── Open the Chat playground; the model auto-selects the onboarded vendor model. ──
-  await page.getByRole("button", { name: "Chat" }).click();
+  await page.getByTestId("tab-chat").click();
   await expect(page.getByTestId("chat-playground")).toBeVisible();
   await expect(page.getByTestId("chat-model")).toHaveValue(ONBOARDED_MODEL);
 

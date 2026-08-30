@@ -28,7 +28,7 @@ import { expect, test } from "@playwright/test";
 
 // The provider-flagged seeded key (cmd/e2egateway/onboard.go). Signing in with it lands the
 // provider-namespaced tenant that reaches the in-app onboarding form.
-const PROVIDER_KEY = "forge-sk-11111111111111111111111111111111";
+const PROVIDER_KEY = "fr-sk-11111111111111111111111111111111";
 
 // The vendor the provider self-onboards (distinct from the pre-seeded groq vendor, so a chat
 // through it proves the RUNTIME onboard, not the boot-time catalog).
@@ -75,6 +75,8 @@ test("0.3 gate: a provider self-onboards a vendor in-browser, then a consumer ch
   await page.getByTestId("tab-signup").click();
   await page.getByTestId("signup-name").fill("Acme Buyer");
   await page.getByTestId("signup-submit").click();
+  // Capture the one-time key on the reveal step, then continue into the shell.
+  await page.getByTestId("signup-continue").click();
   await expect(page.getByTestId("authenticated-shell")).toBeVisible();
 
   // The Provider (catalog-mutating onboarding) surface is GATED to providers (freerouter-b71):

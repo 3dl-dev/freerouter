@@ -27,7 +27,7 @@ import { expect, test } from "@playwright/test";
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Seeded forge Bearer key on the dev-1 leaf (matches cmd/e2egateway / internal/metertest).
-const DEV_KEY = "forge-sk-0123456789abcdef0123456789abcdef";
+const DEV_KEY = "fr-sk-0123456789abcdef0123456789abcdef";
 
 // The routable model id the ONBOARDED Groq adapter exposes via catalog discovery. It is the
 // vendor slug + the vendor's model id — proving the chat really goes through that adapter.
@@ -52,7 +52,7 @@ test("0.1 gate: onboarded-adapter chat streams and meters into the forge ledger"
   // ── 2. Chat surface: the model picker is populated FROM the gateway catalog, and the
   //       auto-selected model is the SKILL-ONBOARDED vendor's model (GET /models served the
   //       adapter's discovered catalog). This is assertion (3): prove the onboarded path. ──
-  await page.getByRole("button", { name: "Chat" }).click();
+  await page.getByTestId("tab-chat").click();
   await expect(page.getByTestId("chat-playground")).toBeVisible();
   await expect(page.getByTestId("chat-model")).toHaveValue(ONBOARDED_MODEL);
 

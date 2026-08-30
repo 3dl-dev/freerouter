@@ -23,10 +23,10 @@ import { expect, test } from "@playwright/test";
 
 // The seeded PROVIDER-flagged keys the harness mints (cmd/e2egateway/payment.go). The primary
 // is drained by the happy-path withdraw; a second, always-funded provider backs the 503 spec.
-const PAYOUT_PROVIDER_KEY = "forge-sk-33333333333333333333333333333333";
-const PAYOUT_503_PROVIDER_KEY = "forge-sk-44444444444444444444444444444444";
+const PAYOUT_PROVIDER_KEY = "fr-sk-33333333333333333333333333333333";
+const PAYOUT_503_PROVIDER_KEY = "fr-sk-44444444444444444444444444444444";
 // The seeded CONSUMER key (dev-1) — not provider-flagged.
-const CONSUMER_KEY = "forge-sk-0123456789abcdef0123456789abcdef";
+const CONSUMER_KEY = "fr-sk-0123456789abcdef0123456789abcdef";
 
 test("withdraw-earnings: a provider withdraws accrued earnings and sees the paid status", async ({
   page,

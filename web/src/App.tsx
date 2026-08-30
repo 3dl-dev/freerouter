@@ -93,9 +93,44 @@ function ssDel(key: string): void {
   }
 }
 
-// The freerouter web shell is a STATIC, STATELESS SPA. There is no server-side
-// session: the Bearer key is held client-side only (component state — not
-// localStorage), matching the serverless/stateless invariant. This is the FOUNDATION
+// ─── Durable sign-in (fixes "logged out on every reload") ───────────────────────
+//
+// The FOUNDATION shell held the Bearer in React state ONLY, so any reload/tab-close
+// signed the user out — and because keys are stored hash-only with no recovery path,
+// a reload before the user copied their key locked them out of the account forever.
+// We now persist the key to localStorage, guarded (a private window / storage-blocked
+// context must never throw the app down). This is a CLIENT convenience only: the SERVER
+// stays fully stateless — the key is still re-resolved to a tenant on every request; no
+// server session, no cookie, no key table. The durable-server invariant is untouched.
+const AUTH_TOKEN_KEY = "fr.auth.token";
+function lsGet(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function lsSet(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* storage unavailable; sign-in still works for the tab's lifetime, just not across reloads */
+  }
+}
+function lsDel(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    /* ignore */
+  }
+}
+
+// The freerouter web shell is a STATIC, STATELESS SPA. There is no SERVER-side session:
+// the Bearer key is the only credential and is re-resolved to a tenant on every request
+// (no server session, cookie, or key table). For convenience the key is persisted
+// client-side in localStorage (see the durable-sign-in note above) so a reload does not
+// sign the user out — a purely client concern that leaves the stateless-server invariant
+// intact. This is the FOUNDATION
 // shell (freerouter-4bf): design-system baseline, marketplace nav skeleton mirroring
 // the OpenRouter oracle IA (Catalog / Chat / Usage / Keys), stateless tenant sign-in
 // against the linked meter, and live tenant-context streaming plumbing. The Web lane
@@ -173,14 +208,46 @@ export function App() {
   // "payment processing…" mode so the wallet reflects the just-bought credits.
   const [checkoutReturn, setCheckoutReturn] = useState(false);
 
+  // restoring gates the sign-in screen while a persisted key is being re-validated on
+  // load, so a returning user does not flash the "Create account" form before their
+  // durable session comes back.
+  const [restoring, setRestoring] = useState<boolean>(() => lsGet(AUTH_TOKEN_KEY) !== null);
+
   const onSignIn = useCallback((token: string, id: SessionIdentity) => {
     tokenRef.current = token;
+    lsSet(AUTH_TOKEN_KEY, token);
     setIdentity(id);
   }, []);
 
   const onSignOut = useCallback(() => {
     tokenRef.current = null;
+    lsDel(AUTH_TOKEN_KEY);
     setIdentity(null);
+  }, []);
+
+  // On load, restore a durable sign-in: if a key was persisted, re-resolve it through
+  // the stateless resolver (getSession) exactly like a pasted key. A still-valid key
+  // signs the user straight back in; a rejected/expired key is dropped. The server keeps
+  // no session — this only spares the user re-pasting a key they already own.
+  useEffect(() => {
+    const saved = lsGet(AUTH_TOKEN_KEY);
+    if (saved === null) return;
+    let live = true;
+    getSession(saved)
+      .then((id) => {
+        if (!live) return;
+        tokenRef.current = saved;
+        setIdentity(id);
+      })
+      .catch(() => {
+        if (live) lsDel(AUTH_TOKEN_KEY);
+      })
+      .finally(() => {
+        if (live) setRestoring(false);
+      });
+    return () => {
+      live = false;
+    };
   }, []);
 
   // On load, detect a return from the Polar hosted checkout. The token was stashed for the
@@ -273,7 +340,13 @@ export function App() {
       </header>
 
       {identity === null ? (
-        <SignIn onSignIn={onSignIn} />
+        restoring ? (
+          <div className="fr-hero" data-testid="restoring-session">
+            <p className="fr-dim">Restoring your session…</p>
+          </div>
+        ) : (
+          <SignIn onSignIn={onSignIn} />
+        )
       ) : (
         <AuthenticatedShell
           identity={identity}
@@ -296,9 +369,7 @@ function SignIn({ onSignIn }: { onSignIn: (token: string, id: SessionIdentity) =
       <div className="fr-hero">
         <span className="fr-eyebrow">Self-hostable inference marketplace</span>
         <h1>
-          One wallet for every provider.
-          <br />
-          <span className="fr-hl">Without the tax.</span>
+          One wallet for <span className="fr-hl">every provider</span>.
         </h1>
         <p>
           Call every provider through one OpenAI-compatible endpoint, hosted by you. No
@@ -453,7 +524,7 @@ function SignInForm({ onSignIn }: { onSignIn: (token: string, id: SessionIdentit
         <input
           className="fr-input"
           type="password"
-          placeholder="forge-sk-…"
+          placeholder="fr-sk-…"
           value={key}
           onChange={(e) => setKey(e.target.value)}
           onKeyDown={(e) => {
@@ -476,38 +547,99 @@ function SignInForm({ onSignIn }: { onSignIn: (token: string, id: SessionIdentit
 
 // SignUpForm is the self-serve onboarding path (oracle §2.6 / §1.7 provisioning): a new
 // visitor names a tenant, and the gateway provisions a NESTED tenant + mints a key
-// through the metering seam (freerouter stands up no tenant). The one-time key is shown
-// once and the visitor is signed straight in with it — proving it resolves end-to-end.
+// through the metering seam (freerouter stands up no tenant). The key is minted and stored
+// ONLY as a hash server-side, so it is shown to the human exactly once, here. Earlier this
+// screen auto-signed-in the instant the key came back, which unmounted this form and made
+// the "shown once" key flash past unseen — with no recovery path, a missed key = a lost
+// account. So minting now STOPS on a deliberate reveal: the visitor sees the full key with a
+// copy button and must click Continue to sign in. (Continue also persists the key locally, so
+// even an un-copied key survives a reload; a returning user can always mint a fresh one on the
+// Keys tab.) The end-to-end proof is unchanged: Continue resolves the key through the stateless
+// resolver exactly like a pasted key.
 function SignUpForm({ onSignIn }: { onSignIn: (token: string, id: SessionIdentity) => void }) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [mintedKey, setMintedKey] = useState<string | null>(null);
+  // minted holds the one-time key + its resolved identity after a successful signup. Its
+  // presence switches this form into the reveal step; onSignIn is deferred to Continue.
+  const [minted, setMinted] = useState<{ key: string; id: SessionIdentity } | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const submit = useCallback(async () => {
     setBusy(true);
     setError(null);
     try {
-      // Provision a new nested tenant + key through the linked meter…
+      // Provision a new nested tenant + key through the linked meter, then resolve the key
+      // once to prove it round-trips through the stateless resolver — but DON'T sign in yet;
+      // hold on the reveal so the human can capture the one-time key first.
       const s = await signup(name.trim());
-      setMintedKey(s.api_key);
-      // …then sign in with the freshly minted key, so it round-trips through the
-      // stateless resolver exactly like a pasted key.
       const id = await getSession(s.api_key);
-      onSignIn(s.api_key, id);
+      setMinted({ key: s.api_key, id });
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusy(false);
     }
-  }, [name, onSignIn]);
+  }, [name]);
+
+  const copyKey = useCallback(async () => {
+    if (!minted) return;
+    try {
+      await navigator.clipboard.writeText(minted.key);
+      setCopied(true);
+    } catch {
+      // Clipboard blocked (insecure context / permission) — the key is still visible to
+      // select manually; just don't flip the copied affordance.
+    }
+  }, [minted]);
+
+  // The reveal step: the key is shown in full with a copy button and a deliberate Continue.
+  // This is the last time the plaintext key exists anywhere.
+  if (minted) {
+    return (
+      <>
+        <h2 className="fr-h2">Save your API key</h2>
+        <p className="fr-dim">
+          This is your account&apos;s key, and it is shown <strong>only once</strong> — we store
+          only a hash and cannot show it again. Copy it somewhere safe before you continue.
+        </p>
+        <div className="fr-row" style={{ marginTop: "1rem", alignItems: "center" }}>
+          <code
+            data-testid="signup-key"
+            style={{
+              flex: 1,
+              padding: "0.6rem 0.75rem",
+              border: "1px solid var(--fr-border, #333)",
+              borderRadius: "6px",
+              wordBreak: "break-all",
+              userSelect: "all",
+            }}
+          >
+            {minted.key}
+          </code>
+          <button className="fr-btn" onClick={() => void copyKey()} data-testid="signup-copy">
+            {copied ? "Copied ✓" : "Copy"}
+          </button>
+        </div>
+        <div className="fr-row" style={{ marginTop: "1rem" }}>
+          <button
+            className="fr-btn"
+            onClick={() => onSignIn(minted.key, minted.id)}
+            data-testid="signup-continue"
+          >
+            I&apos;ve saved my key — continue
+          </button>
+        </div>
+      </>
+    );
+  }
 
   return (
     <>
       <h2 className="fr-h2">Create account</h2>
       <p className="fr-dim">
-        Create a nested account with its own metered wallet. You get an API key and land
-        signed in. Add test funds from the Usage tab to start calling models.
+        Create a nested account with its own metered wallet. You&apos;ll get an API key to save,
+        then land signed in. Add test funds from the Usage tab to start calling models.
       </p>
       <div className="fr-row" style={{ marginTop: "1rem" }}>
         <input
@@ -525,11 +657,6 @@ function SignUpForm({ onSignIn }: { onSignIn: (token: string, id: SessionIdentit
           {busy ? "…" : "Create"}
         </button>
       </div>
-      {mintedKey && (
-        <p className="fr-dim" data-testid="signup-key" style={{ marginTop: "0.75rem", wordBreak: "break-all" }}>
-          Your API key (shown once): <code>{mintedKey}</code>
-        </p>
-      )}
       {error && (
         <p className="fr-error" data-testid="signup-error" style={{ marginTop: "0.75rem" }}>
           {error}

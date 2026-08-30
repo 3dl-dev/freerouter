@@ -18,7 +18,7 @@ import { expect, test } from "@playwright/test";
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Seeded forge Bearer key on the dedicated activity leaf (matches cmd/e2egateway).
-const ACTIVITY_KEY = "forge-sk-22222222222222222222222222222222";
+const ACTIVITY_KEY = "fr-sk-22222222222222222222222222222222";
 
 // The routable model id the ONBOARDED Groq adapter exposes — the same one dogfood-chat
 // drives, so each completion routes groq-adapter → mock upstream and meters through the seam.
@@ -50,7 +50,7 @@ test("0.2 activity: dashboard lists every metered chat and totals to the wallet 
 
   // ── Run several metered chats through the onboarded adapter. Each streams the mock
   //    vendor's reply and settles into THIS tenant's forge sub-wallet at egress. ──
-  await page.getByRole("button", { name: "Chat" }).click();
+  await page.getByTestId("tab-chat").click();
   await expect(page.getByTestId("chat-playground")).toBeVisible();
   await expect(page.getByTestId("chat-model")).toHaveValue(ONBOARDED_MODEL);
 
