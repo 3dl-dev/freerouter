@@ -51,6 +51,7 @@ import {
   type SessionIdentity,
   type UsageItem,
 } from "./api.ts";
+import { useLocationPath } from "./router.ts";
 
 // ─── Buy-credits checkout round-trip carry (payment-payout §1, outcome 6) ───────
 //
@@ -142,6 +143,31 @@ type GatewayStatus = "checking" | "ok" | "unreachable";
 const NAV = ["Catalog", "Chat", "Usage", "Provider", "Keys", "Settings"] as const;
 type NavItem = (typeof NAV)[number];
 
+// ── URL ↔ view vocabulary ─────────────────────────────────────────────────────────────
+// Each distinct view maps to a path segment so it is a shareable, Back-button-walkable URL
+// (freerouter-837). The segment is just the lowercased NAV label; the Overview is the root
+// "/". Catalog's discovery sub-view is a second segment (/catalog, /catalog/providers,
+// /catalog/rankings). The generic History-API sync lives in router.ts; the mapping lives
+// here with the nav it describes.
+function tabToPath(tab: NavItem | null): string {
+  return tab === null ? "/" : "/" + tab.toLowerCase();
+}
+function pathToTab(path: string): NavItem | null {
+  const seg = path.split("/")[1]?.toLowerCase() ?? "";
+  return NAV.find((item) => item.toLowerCase() === seg) ?? null;
+}
+
+const DISCOVERY_SUBS = ["models", "providers", "rankings"] as const;
+type DiscoverySub = (typeof DISCOVERY_SUBS)[number];
+function subToPath(sub: DiscoverySub): string {
+  // "models" is the Catalog default, so it lives at the bare /catalog (no second segment).
+  return sub === "models" ? "/catalog" : "/catalog/" + sub;
+}
+function pathToSub(path: string): DiscoverySub {
+  const seg = path.split("/")[2]?.toLowerCase() ?? "";
+  return (DISCOVERY_SUBS as readonly string[]).includes(seg) ? (seg as DiscoverySub) : "models";
+}
+
 function useGatewayHealth(): GatewayStatus {
   const [status, setStatus] = useState<GatewayStatus>("checking");
   useEffect(() => {
@@ -202,6 +228,9 @@ function useBranding(): Branding {
 export function App() {
   const health = useGatewayHealth();
   const branding = useBranding();
+  // The URL is the single source of truth for which view shows; path drives the shell and
+  // the auth screen, navigate() is how a click or a checkout return changes it (freerouter-837).
+  const [path, navigate] = useLocationPath();
   const [identity, setIdentity] = useState<SessionIdentity | null>(null);
   const tokenRef = useRef<string | null>(null);
   // checkoutReturn is set once, on load, when the app is re-entered via the Polar
@@ -266,12 +295,9 @@ export function App() {
     setCheckoutReturn(true);
     const carried = ssGet(CHECKOUT_TOKEN_KEY);
     ssDel(CHECKOUT_TOKEN_KEY);
-    // Scrub the query so the return is a one-shot; the pre-balance key is left for UsageView.
-    try {
-      window.history.replaceState(null, "", window.location.pathname);
-    } catch {
-      /* ignore */
-    }
+    // Land on /usage (in "payment processing…" mode) and scrub the ?checkout=return query in
+    // one replace — no history entry, so Back doesn't bounce into the checkout round trip.
+    navigate("/usage", { replace: true });
     if (carried && tokenRef.current === null) {
       // Re-resolve the carried key through the stateless resolver, exactly like a pasted key.
       getSession(carried)
@@ -280,7 +306,7 @@ export function App() {
           /* the carried key no longer resolves; the user simply signs back in */
         });
     }
-  }, [onSignIn]);
+  }, [onSignIn, navigate]);
 
   return (
     <div className="fr-app">
@@ -346,7 +372,7 @@ export function App() {
             <p className="fr-dim">Restoring your session…</p>
           </div>
         ) : (
-          <SignIn onSignIn={onSignIn} />
+          <SignIn onSignIn={onSignIn} path={path} navigate={navigate} />
         )
       ) : (
         <AuthenticatedShell
@@ -354,6 +380,8 @@ export function App() {
           token={tokenRef.current ?? ""}
           onSignIn={onSignIn}
           checkoutReturn={checkoutReturn}
+          path={path}
+          navigate={navigate}
         />
       )}
     </div>
@@ -362,8 +390,30 @@ export function App() {
 
 type AuthMode = "signin" | "signup" | "provider";
 
-function SignIn({ onSignIn }: { onSignIn: (token: string, id: SessionIdentity) => void }) {
-  const [mode, setMode] = useState<AuthMode>("signin");
+// The signed-out screen's three tabs are shareable URLs too (freerouter-837). Any other path
+// — the root, or a deep authed link like /chat opened before signing in — defaults to signin,
+// so the deep link is preserved through the login and honored once the shell mounts.
+function modeToPath(mode: AuthMode): string {
+  return mode === "signup" ? "/signup" : mode === "provider" ? "/become-provider" : "/signin";
+}
+function pathToMode(path: string): AuthMode {
+  const seg = path.split("/")[1]?.toLowerCase() ?? "";
+  if (seg === "signup") return "signup";
+  if (seg === "become-provider") return "provider";
+  return "signin";
+}
+
+function SignIn({
+  onSignIn,
+  path,
+  navigate,
+}: {
+  onSignIn: (token: string, id: SessionIdentity) => void;
+  path: string;
+  navigate: (path: string, opts?: { replace?: boolean }) => void;
+}) {
+  const mode = pathToMode(path);
+  const setMode = (m: AuthMode) => navigate(modeToPath(m));
 
   return (
     <>
@@ -672,15 +722,27 @@ function AuthenticatedShell({
   token,
   onSignIn,
   checkoutReturn = false,
+  path,
+  navigate,
 }: {
   identity: SessionIdentity;
   token: string;
   onSignIn: (token: string, id: SessionIdentity) => void;
   // checkoutReturn is true when the shell mounts after a Polar checkout redirect returned
-  // to the app — it lands the user on the Usage tab in "payment processing…" mode.
+  // to the app — it lands the user on the Usage tab in "payment processing…" mode. The
+  // landing itself is by URL now (the App root replaces to /usage on return), so this flag
+  // only selects the "processing" sub-state, not the tab.
   checkoutReturn?: boolean;
+  path: string;
+  navigate: (path: string, opts?: { replace?: boolean }) => void;
 }) {
-  const [tab, setTab] = useState<NavItem | null>(checkoutReturn ? "Usage" : null);
+  // The active tab IS the URL (freerouter-837): derive it from the path, and switch tabs by
+  // navigating. A Back/Forward button walks the tabs because path re-reads on popstate.
+  const tab = pathToTab(path);
+  const setTab = useCallback(
+    (next: NavItem | null) => navigate(tabToPath(next)),
+    [navigate],
+  );
 
   // Live usage state shared by the Chat playground and the Usage view. Both are pure
   // READS of the linked ledger (GET /generation + GET /credits) — freerouter stores
@@ -696,7 +758,7 @@ function AuthenticatedShell({
   const launchChatWith = useCallback((modelID: string) => {
     setChatModel(modelID);
     setTab("Chat");
-  }, []);
+  }, [setTab]);
 
   const refreshCredits = useCallback(async () => {
     try {
@@ -755,7 +817,9 @@ function AuthenticatedShell({
           onSignIn={onSignIn}
         />
       )}
-      {tab === "Catalog" && <DiscoveryView onPickModel={launchChatWith} />}
+      {tab === "Catalog" && (
+        <DiscoveryView onPickModel={launchChatWith} path={path} navigate={navigate} />
+      )}
       {tab === "Chat" && (
         <ChatPlayground
           token={token}
@@ -2256,11 +2320,21 @@ function ModelProviderComparison({ modelID }: { modelID: string }) {
 }
 
 // DiscoveryView groups the three discovery surfaces under the Catalog tab with a sub-nav —
-// mirroring OpenRouter's separate models / providers / rankings pages. Models is the default,
-// so the existing catalog browse (and its e2e) is unchanged.
-type DiscoverySub = "models" | "providers" | "rankings";
-function DiscoveryView({ onPickModel }: { onPickModel: (modelID: string) => void }) {
-  const [sub, setSub] = useState<DiscoverySub>("models");
+// mirroring OpenRouter's separate models / providers / rankings pages. Each surface is its own
+// shareable URL (/catalog, /catalog/providers, /catalog/rankings — freerouter-837); models is
+// the default at the bare /catalog, so the existing catalog browse (and its e2e) is unchanged.
+// (The DiscoverySub type and its path mapping live up top with the URL vocabulary.)
+function DiscoveryView({
+  onPickModel,
+  path,
+  navigate,
+}: {
+  onPickModel: (modelID: string) => void;
+  path: string;
+  navigate: (path: string, opts?: { replace?: boolean }) => void;
+}) {
+  const sub = pathToSub(path);
+  const setSub = (s: DiscoverySub) => navigate(subToPath(s));
   const label: Record<DiscoverySub, string> = {
     models: "Models",
     providers: "Providers",
