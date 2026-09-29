@@ -159,6 +159,12 @@ type livePriceModel struct {
 		Type                string  `json:"type"` // "tokens" (chat: in+out) | "input_tokens" (embeddings: in only)
 		CentsPerInputToken  float64 `json:"cents_per_input_token"`
 		CentsPerOutputToken float64 `json:"cents_per_output_token"`
+		// Audio models bill per unit, not per token: text-to-speech per input CHARACTER
+		// (type input_character_length), speech-to-text per second of audio (input_length /
+		// time). The meter has one input-unit dimension, so these ride it as "units".
+		CentsPerInputChars float64 `json:"cents_per_input_chars"`
+		CentsPerInputSec   float64 `json:"cents_per_input_sec"`
+		CentsPerSec        float64 `json:"cents_per_sec"`
 	} `json:"pricing"`
 }
 
@@ -175,6 +181,11 @@ type liveInfo struct {
 	// actually does. DeepInfra's OpenAI-compat /v1/openai/models lists EVERY hosted model (chat,
 	// embeddings, image, video, speech) with no type marker, so this drives the real modalities.
 	priceType string
+}
+
+// audioPriceType reports whether a pricing.type bills per audio unit (character / second).
+func audioPriceType(t string) bool {
+	return t == "input_character_length" || t == "input_length" || t == "time"
 }
 
 // modalitiesForType maps a DeepInfra /models/list pricing.type to a model's real input/output
@@ -240,7 +251,13 @@ func (a *Adapter) fetchLiveInfo(ctx context.Context) map[string]liveInfo {
 		}
 		in := m.Pricing.CentsPerInputToken * 1e4 // cents/token → USD/MTok
 		outp := m.Pricing.CentsPerOutputToken * 1e4
-		info := liveInfo{contextLen: m.MaxTokens, inputOnly: m.Pricing.Type == "input_tokens", priceType: m.Pricing.Type}
+		switch m.Pricing.Type {
+		case "input_character_length": // TTS: cents/char × 1e4 = USD per million chars
+			in = m.Pricing.CentsPerInputChars * 1e4
+		case "input_length", "time": // ASR: cents/sec × 1e4 = USD per million seconds
+			in = (m.Pricing.CentsPerInputSec + m.Pricing.CentsPerSec) * 1e4
+		}
+		info := liveInfo{contextLen: m.MaxTokens, inputOnly: audioPriceType(m.Pricing.Type) || m.Pricing.Type == "input_tokens", priceType: m.Pricing.Type}
 		if in > 0 || outp > 0 {
 			info.price = rate{inputPerMTok: in, outputPerMTok: outp}
 		}

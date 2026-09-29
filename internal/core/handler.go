@@ -273,6 +273,17 @@ func NewHandler(cfg Config) http.Handler {
 	mux.HandleFunc("POST /v1/embeddings", embeddings)
 	mux.HandleFunc("POST /embeddings", embeddings)
 
+	// AUDIO (oracle-adjacent OpenAI surface): POST /audio/speech streams synthesized audio back,
+	// billed per input CHARACTER; POST /audio/transcriptions takes multipart audio, billed per
+	// SECOND (audio.go). Same reserve→settle seam as chat; a model without the audio capability
+	// is a clean 404, an unmetered/stub gateway a 503.
+	speech := func(w http.ResponseWriter, r *http.Request) { handleSpeech(w, r, &cfg) }
+	transcriptions := func(w http.ResponseWriter, r *http.Request) { handleTranscriptions(w, r, &cfg) }
+	for _, pre := range []string{"/api/v1", "/v1", ""} {
+		mux.HandleFunc("POST "+pre+"/audio/speech", speech)
+		mux.HandleFunc("POST "+pre+"/audio/transcriptions", transcriptions)
+	}
+
 	// Web-app foundation: tenant-authenticated routes. Registered only when a meter
 	// seam is wired, so the portable skeleton (and its host/core tests) needs none.
 	// Both routes are stateless — requireTenant re-resolves the Bearer key through
